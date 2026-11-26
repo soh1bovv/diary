@@ -154,3 +154,57 @@ func TestStage3HTTP(t *testing.T) {
 		t.Fatal("Б открыл долг А")
 	}
 }
+
+func TestHealthHTTP(t *testing.T) {
+	ta := newTestApp(t)
+	a, _ := ta.signup(t, "Аня")
+	b, _ := ta.signup(t, "Боря")
+	// Пустые данные: страница открывается и не падает.
+	if code, body := a.get("/health"); code != 200 || !strings.Contains(body, "Пока нет записей о весе") {
+		t.Fatalf("пустое здоровье: %d", code)
+	}
+	// Одна точка веса.
+	if code, _ := a.post("/health/weight", url.Values{"kg": {"76,4"}}); code != 200 {
+		t.Fatal("вес")
+	}
+	if _, body := a.get("/health"); !strings.Contains(body, "76,4 кг") || !strings.Contains(body, "одно взвешивание") {
+		t.Fatal("одна точка веса")
+	}
+	if code, body := a.post("/health/food", url.Values{"kcal": {"80"}}); code != 422 || !strings.Contains(body, "блюда") {
+		t.Fatalf("еда без названия: %s", body)
+	}
+	a.post("/health/profile", url.Values{"height": {"178"}, "fat": {"18"}, "activity": {"1550"}})
+	a.post("/health/food", url.Values{"dish": {"Кофе с молоком"}, "kcal": {"80"}, "protein": {"3"}, "meal": {"breakfast"}, "favorite": {"1"}})
+	_, body := a.get("/health")
+	if !strings.Contains(body, "80 из 2 671 ккал") || !strings.Contains(body, "Кофе с молоком · 80 ккал") {
+		t.Fatal("норма и избранное")
+	}
+	var foodID, favID string
+	ta.DB.QueryRow(`SELECT id FROM food_entries`).Scan(&foodID)
+	ta.DB.QueryRow(`SELECT id FROM favorite_foods`).Scan(&favID)
+	if code, _ := a.post("/health/favorites/"+favID+"/add", nil); code != 200 {
+		t.Fatal("добавление из избранного")
+	}
+	if _, body := a.get("/health"); !strings.Contains(body, "160 из 2 671 ккал") {
+		t.Fatal("избранное не добавилось одним кликом")
+	}
+	if code, body := a.post("/health/food/"+foodID+"/delete", nil); code != 200 || !strings.Contains(body, "/health/food/"+foodID+"/restore") {
+		t.Fatal("удаление еды")
+	}
+	if _, body := a.get("/health"); !strings.Contains(body, "80 из 2 671 ккал") {
+		t.Fatal("удалённая еда учтена")
+	}
+	a.post("/health/food/"+foodID+"/restore", nil)
+	// Б ничего не видит и не трогает.
+	if _, body := b.get("/health"); strings.Contains(body, "Кофе с молоком") || strings.Contains(body, "76,4") {
+		t.Fatal("Б видит здоровье А")
+	}
+	for _, p := range []string{"/health/food/" + foodID + "/delete", "/health/favorites/" + favID + "/add"} {
+		if code, _ := b.post(p, nil); code != 404 {
+			t.Fatalf("Б: %s → %d", p, code)
+		}
+	}
+	if code, _ := b.get("/health/food/" + foodID + "/edit"); code != 404 {
+		t.Fatal("Б открыл еду А")
+	}
+}

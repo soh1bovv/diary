@@ -236,3 +236,22 @@ textarea.form-control { height: auto; min-height: 88px; }
   .toast-box { bottom: calc(var(--bottom-bar-h) + 16px); width: calc(100vw - 32px); }
   .dropdown-x { left: 0; right: auto; }
 }
+
+/* Графики (SVG, без библиотек) */
+.chart { display: block; width: 100%; height: auto; overflow: visible; }
+.chart-label { font-size: var(--fs-chart); fill: var(--c-muted); font-family: var(--font); }
+.chart .bar { outline: none; cursor: default; }
+.chart .bar:focus-visible rect:last-of-type { stroke: var(--c-focus); stroke-width: 2; }
+.chart-tip { position: fixed; z-index: 1200; background: var(--c-text); color: #fff; font-size: var(--fs-xs); padding: 6px 10px; border-radius: 8px; pointer-events: none; white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); }
+
+/* Кнопка-иконка (корзина) */
+.btn-icon { width: var(--btn-h); height: var(--btn-h); padding: 0; border: 0; background: none; color: var(--c-muted); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--btn-radius); flex: none; }
+.btn-icon .ic { width: 18px; height: 18px; vertical-align: 0; }
+.btn-icon.trash:hover, .btn-icon.trash:focus-visible { color: var(--c-danger); background: #FBEAEA; }
+
+/* Чип избранного с кнопкой «убрать» */
+.chip-fav { padding: 0; gap: 0; cursor: default; }
+.chip-fav > button { height: 100%; border: 0; background: none; color: inherit; font: inherit; padding: 0 6px 0 16px; border-radius: 999px 0 0 999px; }
+.chip-fav > .fav-x { padding: 0 12px 0 6px; border-radius: 0 999px 999px 0; color: var(--c-muted); display: inline-flex; align-items: center; }
+.chip-fav > .fav-x .ic { width: 14px; height: 14px; }
+.chip-fav > .fav-x:hover { color: var(--c-danger); }

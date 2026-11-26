@@ -115,6 +115,17 @@ func Funcs() template.FuncMap {
 			}
 			return strings.Join(parts, " + ")
 		},
+		// kg — граммы в «76,4».
+		"kg": func(g any) string { v := toInt64(g); return ru.Dec1((v + sign(v)*50) / 100) },
+		// signkg — изменение веса со знаком: «−1,6», «+0,4», «0,0».
+		"signkg": func(g any) string {
+			v := toInt64(g)
+			s := ru.Dec1((v + sign(v)*50) / 100)
+			if v >= 50 {
+				return "+" + s
+			}
+			return s
+		},
 		// pdate — дата YYYY-MM-DD в часовом поясе loc.
 		"pdate": func(s string, loc *time.Location) time.Time {
 			t, _ := time.ParseInLocation("2006-01-02", s, loc)
@@ -225,6 +236,13 @@ func Funcs() template.FuncMap {
 			return strings.TrimLeft(parts[i], "0")
 		},
 	}
+}
+
+func sign(v int64) int64 {
+	if v < 0 {
+		return -1
+	}
+	return 1
 }
 
 func toInt64(v any) int64 {
