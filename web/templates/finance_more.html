@@ -1,0 +1,417 @@
+{{/* ---------- Доходы и депозиты ---------- */}}
+{{define "finance/income"}}{{with .Data}}{{$loc := .Loc}}
+<div class="toolbar">{{template "monthnav" .Nav}}</div>
+<section class="card-x" aria-labelledby="inc-h">
+  <div class="card-head">
+    <div class="ahead"><div class="ahead-l" id="inc-h">Доходы за месяц</div><div class="ahead-v">{{multi .Total}}</div></div>
+    <button type="button" class="btn btn-primary" data-dialog="/finance/income/new">Добавить доход</button>
+  </div>
+  {{if .Txs}}
+  <ul class="rows">
+    {{range .Txs}}
+    <li><a class="row-i" href="/finance/category/{{.CategoryID}}?month={{ym $.Data.Month}}&tx={{.ID}}">
+      <span class="grow"><span class="t d-block">{{.Title}}</span><span class="s d-block">{{.CategoryName}} · {{.AccountName}} · {{dlong (.Date $loc)}}</span></span>
+      <span class="v income">{{signed .Amount .Currency}}</span>
+    </a></li>
+    {{end}}
+  </ul>
+  {{else}}
+  {{template "empty" (dict "Text" "В этом месяце данных нет")}}
+  {{end}}
+</section>
+<section class="card-x" aria-labelledby="dep-h">
+  <div class="card-head">
+    <div class="ahead"><div class="ahead-l" id="dep-h">Всего на депозитах</div><div class="ahead-v">{{multi .DepositsTotal}}</div></div>
+    <button type="button" class="btn btn-primary" data-dialog="/finance/deposits/new">Добавить депозит</button>
+  </div>
+  {{if .Deposits}}
+  <ul class="rows">
+    {{range .Deposits}}
+    <li><button type="button" class="row-i" data-dialog="/finance/deposits/{{.ID}}">
+      <span class="grow"><span class="t d-block">{{.Bank}}</span><span class="s d-block">{{rate .RateBP}} % годовых · {{.TermMonths}} {{plural .TermMonths "месяц" "месяца" "месяцев"}} · до {{dlongy (.EndsOn $loc) $.Data.Today}}</span></span>
+      <span class="text-end"><span class="v d-block">{{money .Amount .Currency}}</span><span class="s d-block">≈ {{signed .Estimate .Currency}} к концу срока, оценка</span></span>
+      {{icon "chevron-right"}}
+    </button></li>
+    {{end}}
+  </ul>
+  {{else}}
+  {{template "empty" (dict "Text" "Депозитов пока нет.")}}
+  {{end}}
+</section>
+{{end}}{{end}}
+
+{{define "finance/deposit"}}{{with .Data}}{{$d := .D}}
+<div class="dlg-head">
+  <h2 id="dlg-title">{{$d.Bank}}</h2>
+  <div class="d-flex gap-2">
+    <details class="menu-wrap">
+      <summary class="btn btn-outline-primary btn-sq" aria-label="Действия с депозитом">{{icon "ellipsis"}}</summary>
+      <div class="dropdown-x" role="menu">
+        <button type="button" role="menuitem" data-dialog="/finance/deposits/{{$d.ID}}/edit">Изменить</button>
+        <button type="button" role="menuitem" data-post="/finance/deposits/{{$d.ID}}/delete" data-confirm="Удалить депозит?" data-confirm-text="Сразу после удаления можно нажать «Отменить».">Удалить</button>
+      </div>
+    </details>
+    <button type="button" class="btn btn-outline-primary btn-sq" data-close aria-label="Закрыть">{{icon "x"}}</button>
+  </div>
+</div>
+<div class="ahead-v mb-3">{{money $d.Amount $d.Currency}}</div>
+<div class="field-row mb-3">
+  <div><div class="small-text muted">Ставка</div><div>{{rate $d.RateBP}} % годовых</div></div>
+  <div><div class="small-text muted">Срок</div><div>{{$d.TermMonths}} {{plural $d.TermMonths "месяц" "месяца" "месяцев"}}</div></div>
+  <div><div class="small-text muted">Открыт</div><div>{{dlongy (pdate $d.OpenedOn $.Data.Loc) $.Now}}</div></div>
+  <div><div class="small-text muted">До</div><div>{{dlongy ($d.EndsOn $.Data.Loc) $.Now}}</div></div>
+</div>
+<p class="mb-0">≈ {{signed $d.Estimate $d.Currency}} к концу срока — оценка по простым процентам.</p>
+{{end}}{{end}}
+
+{{define "finance/bankfield"}}<div class="field">
+  <label class="form-label" for="f-bank">Банк</label>
+  <select class="form-select" id="f-bank" name="bank" data-other="f-bank-other-wrap"{{if .Required}} data-need="выберите банк"{{end}}>
+    <option value="">Выберите банк</option>
+    {{range .Banks}}<option value="{{.}}"{{if and (not $.Other) (eq . $.Current)}} selected{{end}}>{{.}}</option>{{end}}
+    <option value="other"{{if .Other}} selected{{end}}>Другой</option>
+  </select>
+  <div id="f-bank-other-wrap" class="mt-2" hidden>
+    <label class="form-label" for="f-bank-other">Название банка</label>
+    <input class="form-control" id="f-bank-other" name="bank_other" value="{{if .Other}}{{.Current}}{{end}}" autocomplete="off" data-need="введите название банка">
+  </div>
+</div>{{end}}
+
+{{define "finance/depositform"}}{{with .Data}}{{$d := .D}}
+{{template "dlghead" (or (and $d "Изменить депозит") "Новый депозит")}}
+<form method="post" action="{{if $d}}/finance/deposits/{{$d.ID}}{{else}}/finance/deposits{{end}}" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  {{template "finance/bankfield" (dict "Banks" .Banks "Current" (or (and $d $d.Bank) "") "Other" .IsOther "Required" true)}}
+  <div class="field-row">
+    <div class="field">
+      <label class="form-label" for="d-amount">Сумма</label>
+      <input class="form-control num" id="d-amount" name="amount" inputmode="decimal" autocomplete="off" value="{{with $d}}{{input .Amount}}{{end}}" data-need="введите сумму">
+    </div>
+    <fieldset class="field">
+      <legend class="form-label">Валюта <span class="fw-normal">— если не выбрать, сомони</span></legend>
+      <div class="chips">
+        <label><input type="radio" name="currency" value="TJS"{{if and $d (eq $d.Currency "TJS")}} checked{{end}}><span class="chip">сом.</span></label>
+        <label><input type="radio" name="currency" value="USD"{{if and $d (eq $d.Currency "USD")}} checked{{end}}><span class="chip">$</span></label>
+      </div>
+    </fieldset>
+  </div>
+  <div class="field-row">
+    <div class="field">
+      <label class="form-label" for="d-rate">Ставка, % годовых</label>
+      <input class="form-control num" id="d-rate" name="rate" inputmode="decimal" autocomplete="off" value="{{with $d}}{{input .RateBP}}{{end}}" data-need="введите ставку">
+    </div>
+    <div class="field">
+      <label class="form-label" for="d-term">Срок, месяцев</label>
+      <input class="form-control num" id="d-term" name="term" inputmode="numeric" autocomplete="off" value="{{with $d}}{{.TermMonths}}{{end}}" data-need="введите срок">
+    </div>
+  </div>
+  <div class="field">
+    <label class="form-label" for="d-opened">Дата открытия <span class="fw-normal">— если не указать, сегодня</span></label>
+    <input class="form-control" id="d-opened" name="opened" type="date" value="{{with $d}}{{.OpenedOn}}{{end}}">
+  </div>
+  {{template "formfoot" (dict)}}
+</form>
+{{end}}{{end}}
+
+{{/* ---------- Подписки ---------- */}}
+{{define "finance/subscriptions"}}{{with .Data}}
+<section class="card-x" aria-labelledby="sub-h">
+  <div class="card-head">
+    <div class="ahead"><div class="ahead-l" id="sub-h">Подписки в месяц</div><div class="ahead-v">{{multi .Monthly}}</div></div>
+    <button type="button" class="btn btn-primary" data-dialog="/finance/subscriptions/new">Добавить подписку</button>
+  </div>
+  {{if .Subs}}
+  <div class="tbl-wrap">
+    <table class="tbl" role="table">
+      <thead><tr role="row"><th role="columnheader" scope="col">Название</th><th role="columnheader" scope="col" class="r">Сумма</th><th role="columnheader" scope="col">Период</th><th role="columnheader" scope="col">Следующее списание</th><th role="columnheader" scope="col">Счёт</th></tr></thead>
+      <tbody>
+      {{range .Subs}}
+      <tr role="row" class="click" tabindex="0" data-dialog="/finance/subscriptions/{{.ID}}/edit" aria-label="{{.Name}}: изменить">
+        <td role="cell" class="fw-6">{{.Name}}</td>
+        <td role="cell" class="r nowrap">{{money .Amount .Currency}}</td>
+        <td role="cell">{{if eq .Period "year"}}Год{{else}}Месяц{{end}}</td>
+        <td role="cell" class="nowrap">{{dlongy (.NextCharge $.Data.Today) $.Data.Today}}</td>
+        <td role="cell">{{.AccountName}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{if .HasYear}}<p class="small-text muted mt-2 mb-0">Годовые подписки пересчитаны на месяц</p>{{end}}
+  {{else}}
+  {{template "empty" (dict "Text" "Подписок пока нет: музыка, облако, связь — всё, что списывается регулярно.")}}
+  {{end}}
+</section>
+{{end}}{{end}}
+
+{{define "finance/subform"}}{{with .Data}}{{$s := .S}}
+{{template "dlghead" (or (and $s "Изменить подписку") "Новая подписка")}}
+<form method="post" action="{{if $s}}/finance/subscriptions/{{$s.ID}}{{else}}/finance/subscriptions{{end}}" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <div class="field">
+    <label class="form-label" for="s-name">Название</label>
+    <input class="form-control" id="s-name" name="name" autocomplete="off" value="{{with $s}}{{.Name}}{{end}}" data-need="введите название">
+  </div>
+  <div class="field">
+    <label class="form-label" for="s-amount">Сумма</label>
+    <input class="form-control num" id="s-amount" name="amount" inputmode="decimal" autocomplete="off" value="{{with $s}}{{input .Amount}}{{end}}" data-need="введите сумму">
+  </div>
+  <fieldset class="field">
+    <legend class="form-label">Период</legend>
+    <div class="chips" data-group data-need="выберите период">
+      <label><input type="radio" name="period" value="month"{{if and $s (eq $s.Period "month")}} checked{{end}}><span class="chip">Месяц</span></label>
+      <label><input type="radio" name="period" value="year"{{if and $s (eq $s.Period "year")}} checked{{end}}><span class="chip">Год</span></label>
+    </div>
+  </fieldset>
+  <div class="field">
+    <label class="form-label" for="s-next">Следующее списание</label>
+    <input class="form-control" id="s-next" name="next" type="date" value="{{with $s}}{{.NextChargeOn}}{{end}}" data-need="укажите дату списания">
+  </div>
+  <fieldset class="field">
+    <legend class="form-label">Счёт <span class="fw-normal">— если не выбрать, {{with index .Accounts 0}}«{{.Name}}»{{end}}</span></legend>
+    <div class="chips">
+      {{range .Accounts}}<label><input type="radio" name="account" value="{{.ID}}"{{if and $s (eq $s.AccountID .ID)}} checked{{end}}><span class="chip">{{.Name}} · {{cursym .Currency}}</span></label>{{end}}
+    </div>
+  </fieldset>
+  {{template "formfoot" (dict)}}
+</form>
+{{with $s}}<button type="button" class="btn btn-outline-primary mt-3" data-post="/finance/subscriptions/{{.ID}}/delete" data-confirm="Удалить подписку «{{.Name}}»?" data-confirm-text="Сразу после удаления можно нажать «Отменить».">Удалить подписку</button>{{end}}
+{{end}}{{end}}
+
+{{/* ---------- Кредиты ---------- */}}
+{{define "finance/loans"}}{{with .Data}}
+<section class="card-x" aria-labelledby="loan-h">
+  <div class="card-head mb-3">
+    <h2 class="card-title" id="loan-h">Кредиты и рассрочки</h2>
+    <button type="button" class="btn btn-primary" data-dialog="/finance/loans/new">Добавить кредит</button>
+  </div>
+  {{if .Loans}}
+  <div class="tbl-wrap">
+    <table class="tbl" role="table">
+      <thead><tr role="row"><th role="columnheader" scope="col">Кредит</th><th role="columnheader" scope="col" class="r">Изначально</th><th role="columnheader" scope="col" class="r">Остаток</th><th role="columnheader" scope="col" class="r">Платёж в месяц</th><th role="columnheader" scope="col" style="min-width: 180px">Выплачено</th></tr></thead>
+      <tbody>
+      {{range .Loans}}{{$next := .NextPayment $.Data.Today}}
+      <tr role="row" class="click" tabindex="0" data-dialog="/finance/loans/{{.ID}}" aria-label="{{.Name}}: подробности и платежи">
+        <td role="cell"><div class="fw-6">{{.Name}}</div>{{with .Bank}}<div class="small-text muted">{{.}}</div>{{end}}</td>
+        <td role="cell" class="r nowrap">{{tjs .InitialAmount}}</td>
+        <td role="cell" class="r nowrap">{{tjs .Remaining}}</td>
+        <td role="cell" class="r nowrap"><div>{{tjs .MonthlyPayment}}</div>{{if not $next.IsZero}}<div class="small-text muted">до {{dlong $next}}</div>{{end}}</td>
+        <td role="cell"><div class="d-flex align-items-center gap-3"><div class="flex-grow-1">{{template "bar" (dict "Pct" .PaidPct "Label" (printf "Выплачено %d %%" .PaidPct))}}</div><span class="fw-bold nowrap">{{.PaidPct}} %</span></div></td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  {{template "empty" (dict "Text" "Кредитов и рассрочек нет.")}}
+  {{end}}
+</section>
+{{end}}{{end}}
+
+{{define "finance/loan"}}{{with .Data}}{{$l := .L}}{{$loc := .Loc}}
+<div class="dlg-head">
+  <h2 id="dlg-title">{{$l.Name}}</h2>
+  <div class="d-flex gap-2">
+    <details class="menu-wrap">
+      <summary class="btn btn-outline-primary btn-sq" aria-label="Действия с кредитом">{{icon "ellipsis"}}</summary>
+      <div class="dropdown-x" role="menu">
+        <button type="button" role="menuitem" data-dialog="/finance/loans/{{$l.ID}}/edit">Изменить</button>
+        <button type="button" role="menuitem" data-post="/finance/loans/{{$l.ID}}/delete" data-confirm="Удалить кредит «{{$l.Name}}»?" data-confirm-text="Вместе с ним скроются его платежи. Сразу после удаления можно нажать «Отменить».">Удалить</button>
+      </div>
+    </details>
+    <button type="button" class="btn btn-outline-primary btn-sq" data-close aria-label="Закрыть">{{icon "x"}}</button>
+  </div>
+</div>
+{{with $l.Bank}}<p class="muted mt-n2">{{.}}</p>{{end}}
+<div class="field-row mb-2">
+  <div><div class="small-text muted">Остаток</div><div class="fs-4 fw-bold num">{{tjs $l.Remaining}}</div></div>
+  <div><div class="small-text muted">Выплачено</div><div class="fs-4 fw-bold num">{{tjs $l.Paid}} · {{$l.PaidPct}} %</div></div>
+</div>
+<div class="mb-3">{{template "bar" (dict "Pct" $l.PaidPct "Label" (printf "Выплачено %d %%" $l.PaidPct))}}</div>
+<p class="small-text muted">Изначально {{tjs $l.InitialAmount}} · платёж {{tjs $l.MonthlyPayment}} в месяц{{if $l.RateBP}} · {{rate $l.RateBP}} %{{end}}{{if $l.TermMonths}} · {{$l.TermMonths}} {{plural $l.TermMonths "месяц" "месяца" "месяцев"}}{{end}}</p>
+{{if gt $l.Remaining 0}}
+<form method="post" action="/finance/loans/{{$l.ID}}/payments" data-ajax data-validate class="mb-3">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <h3 class="card-title mb-2">Записать платёж</h3>
+  <div class="field-row">
+    <div><label class="form-label" for="p-amount">Сумма, сом.</label><input class="form-control num" id="p-amount" name="amount" inputmode="decimal" autocomplete="off" data-need="введите сумму"></div>
+    <div><label class="form-label" for="p-date">Дата <span class="fw-normal">— пусто: сегодня</span></label><input class="form-control" id="p-date" name="date" type="date"></div>
+  </div>
+  {{template "formfoot" (dict "Label" "Записать")}}
+</form>
+{{end}}
+{{if $l.Payments}}
+<h3 class="card-title mb-1">Платежи</h3>
+<ul class="rows">{{range $l.Payments}}<li class="row-i"><span class="grow">{{dlong (pdate .PaidOn $loc)}}</span><span class="v">{{tjs .Amount}}</span>
+  <button type="button" class="btn btn-outline-primary btn-sq" data-post="/finance/loan-payments/{{.ID}}/delete" data-confirm="Удалить платёж?" data-confirm-text="Сразу после удаления можно нажать «Отменить»." aria-label="Удалить платёж от {{dlong (pdate .PaidOn $loc)}}">{{icon "trash-2"}}</button></li>{{end}}</ul>
+{{end}}
+{{end}}{{end}}
+
+{{define "finance/loanform"}}{{with .Data}}{{$l := .L}}
+{{template "dlghead" (or (and $l "Изменить кредит") "Новый кредит")}}
+<form method="post" action="{{if $l}}/finance/loans/{{$l.ID}}{{else}}/finance/loans{{end}}" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <div class="field">
+    <label class="form-label" for="l-name">Название</label>
+    <input class="form-control" id="l-name" name="name" autocomplete="off" value="{{with $l}}{{.Name}}{{end}}" placeholder="Кредит на ноутбук" data-need="введите название">
+  </div>
+  {{template "finance/bankfield" (dict "Banks" .Banks "Current" (or (and $l $l.Bank) "") "Other" .Other)}}
+  <div class="field-row">
+    <div class="field"><label class="form-label" for="l-initial">Изначальная сумма, сом.</label>
+      <input class="form-control num" id="l-initial" name="initial" inputmode="decimal" autocomplete="off" value="{{with $l}}{{input .InitialAmount}}{{end}}" data-need="введите изначальную сумму"></div>
+    <div class="field"><label class="form-label" for="l-payment">Платёж в месяц, сом.</label>
+      <input class="form-control num" id="l-payment" name="payment" inputmode="decimal" autocomplete="off" value="{{with $l}}{{input .MonthlyPayment}}{{end}}" data-need="введите платёж"></div>
+  </div>
+  <div class="field-row">
+    <div class="field"><label class="form-label" for="l-rate">Ставка, % годовых</label>
+      <input class="form-control num" id="l-rate" name="rate" inputmode="decimal" autocomplete="off" value="{{with $l}}{{if .RateBP}}{{input .RateBP}}{{end}}{{end}}"></div>
+    <div class="field"><label class="form-label" for="l-term">Срок, месяцев</label>
+      <input class="form-control num" id="l-term" name="term" inputmode="numeric" autocomplete="off" value="{{with $l}}{{if .TermMonths}}{{.TermMonths}}{{end}}{{end}}"></div>
+  </div>
+  <div class="field-row">
+    <div class="field"><label class="form-label" for="l-day">День платежа</label>
+      <input class="form-control num" id="l-day" name="day" inputmode="numeric" autocomplete="off" value="{{with $l}}{{if .PaymentDay}}{{.PaymentDay}}{{end}}{{end}}" placeholder="15"></div>
+    {{if not $l}}<div class="field"><label class="form-label" for="l-paid">Уже выплачено, сом.</label>
+      <input class="form-control num" id="l-paid" name="paid" inputmode="decimal" autocomplete="off"></div>{{end}}
+  </div>
+  {{template "formfoot" (dict)}}
+</form>
+{{end}}{{end}}
+
+{{/* ---------- Долги ---------- */}}
+{{define "finance/debtitem"}}{{$d := .D}}{{$loc := .Loc}}
+<div class="py-2">
+  <div class="d-flex align-items-center gap-3">
+    <span class="ava" aria-hidden="true">{{initial $d.ContactName}}</span>
+    <div class="grow flex-grow-1">
+      <a href="/contacts/{{$d.ContactID}}" class="fw-6">{{$d.ContactName}}</a>
+      <div class="small-text muted">с {{dlong (pdate $d.BorrowedOn $loc)}} · {{if $d.DueOn}}до {{dlong (pdate $d.DueOn $loc)}}{{else}}без срока{{end}}</div>
+    </div>
+    <div class="text-end"><div class="fw-bold num">{{money $d.Remaining $d.Currency}}</div><div class="small-text muted">из {{money $d.Amount $d.Currency}}</div></div>
+    <details class="menu-wrap">
+      <summary class="btn btn-outline-primary btn-sq" aria-label="Действия с долгом">{{icon "ellipsis"}}</summary>
+      <div class="dropdown-x" role="menu">
+        <button type="button" role="menuitem" data-dialog="/finance/debts/{{$d.ID}}/edit">Изменить</button>
+        <button type="button" role="menuitem" data-post="/finance/debts/{{$d.ID}}/delete" data-confirm="Удалить долг?" data-confirm-text="Сразу после удаления можно нажать «Отменить».">Удалить</button>
+      </div>
+    </details>
+  </div>
+  <div class="my-2">{{template "bar" (dict "Pct" $d.RepaidPct "Label" (printf "Возвращено %d %%" $d.RepaidPct))}}</div>
+  <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+    <span class="small-text">{{if $d.Repaid}}Возвращено {{money $d.Repaid $d.Currency}}{{else}}Пока ничего не возвращено{{end}}</span>
+    <button type="button" class="btn btn-outline-primary" data-dialog="/finance/debts/{{$d.ID}}/repay">{{if $d.TheyOwe}}Мне вернули{{else}}Я вернул{{end}}</button>
+  </div>
+</div>{{end}}
+
+{{define "finance/debts"}}{{with .Data}}{{$loc := .Loc}}
+<div class="toolbar">
+  <span class="muted">Возврат можно вносить частями</span>
+  <button type="button" class="btn btn-primary" data-dialog="/finance/debts/new">Добавить долг</button>
+</div>
+<div class="grid2 align-items-start">
+  <section class="card-x" aria-labelledby="owe-me-h">
+    <div class="card-head mb-2"><h2 class="card-title" id="owe-me-h">Мне должны</h2>{{if .G.TheyOwe}}<span class="fw-bold income num">{{multi .G.TheyOweTotal}}</span>{{end}}</div>
+    {{range $i, $d := .G.TheyOwe}}{{if $i}}<hr class="my-1" style="border-color: var(--c-line); opacity: 1">{{end}}{{template "finance/debtitem" (dict "D" $d "Loc" $loc)}}{{else}}<p class="muted mb-0">Никто ничего не должен.</p>{{end}}
+  </section>
+  <section class="card-x" aria-labelledby="i-owe-h">
+    <div class="card-head mb-2"><h2 class="card-title" id="i-owe-h">Я должен</h2>{{if .G.IOwe}}<span class="fw-bold num">{{multi .G.IOweTotal}}</span>{{end}}</div>
+    {{range $i, $d := .G.IOwe}}{{if $i}}<hr class="my-1" style="border-color: var(--c-line); opacity: 1">{{end}}{{template "finance/debtitem" (dict "D" $d "Loc" $loc)}}{{else}}<p class="muted mb-0">Вы никому не должны.</p>{{end}}
+  </section>
+</div>
+{{if .G.Closed}}
+<details class="mt-4">
+  <summary class="muted">Закрытые долги: {{len .G.Closed}}</summary>
+  <ul class="rows card-x mt-2">{{range .G.Closed}}
+    <li class="row-i"><span class="grow"><a href="/contacts/{{.ContactID}}">{{.ContactName}}</a> <span class="small-text muted">· {{if .TheyOwe}}мне вернули{{else}}я вернул{{end}} {{money .Amount .Currency}}</span></span>
+      <button type="button" class="btn btn-outline-primary btn-sq" data-post="/finance/debts/{{.ID}}/delete" data-confirm="Удалить закрытый долг?" data-confirm-text="Сразу после удаления можно нажать «Отменить»." aria-label="Удалить закрытый долг: {{.ContactName}}">{{icon "trash-2"}}</button></li>
+  {{end}}</ul>
+</details>
+{{end}}
+{{end}}{{end}}
+
+{{define "finance/debtform"}}{{with .Data}}{{$d := .D}}
+{{template "dlghead" (or (and $d "Изменить долг") "Новый долг")}}
+{{if not .Contacts}}
+<p class="muted">Долг всегда привязан к человеку. Сначала добавьте контакт.</p>
+<button type="button" class="btn btn-primary" data-dialog="/contacts/new">Добавить контакт</button>
+{{else}}
+<form method="post" action="{{if $d}}/finance/debts/{{$d.ID}}{{else}}/finance/debts{{end}}" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <div class="field">
+    <label class="form-label" for="db-contact">Кто</label>
+    <select class="form-select" id="db-contact" name="contact" data-need="выберите человека">
+      <option value="">Выберите контакт</option>
+      {{range .Contacts}}<option value="{{.ID}}"{{if or (and $d (eq $d.ContactID .ID)) (eq $.Data.Preset .ID)}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </div>
+  <fieldset class="field">
+    <legend class="form-label">Кто кому должен</legend>
+    <div class="chips" data-group data-need="выберите, кто кому должен">
+      <label><input type="radio" name="direction" value="they_owe_me"{{if and $d $d.TheyOwe}} checked{{end}}><span class="chip">Мне должны</span></label>
+      <label><input type="radio" name="direction" value="i_owe"{{if and $d (not $d.TheyOwe)}} checked{{end}}><span class="chip">Я должен</span></label>
+    </div>
+  </fieldset>
+  <div class="field-row">
+    <div class="field">
+      <label class="form-label" for="db-amount">Сумма</label>
+      <input class="form-control num" id="db-amount" name="amount" inputmode="decimal" autocomplete="off" value="{{with $d}}{{input .Amount}}{{end}}" data-need="введите сумму">
+    </div>
+    <fieldset class="field">
+      <legend class="form-label">Валюта <span class="fw-normal">— если не выбрать, сомони</span></legend>
+      <div class="chips">
+        <label><input type="radio" name="currency" value="TJS"{{if and $d (eq $d.Currency "TJS")}} checked{{end}}><span class="chip">сом.</span></label>
+        <label><input type="radio" name="currency" value="USD"{{if and $d (eq $d.Currency "USD")}} checked{{end}}><span class="chip">$</span></label>
+      </div>
+    </fieldset>
+  </div>
+  <div class="field-row">
+    <div class="field"><label class="form-label" for="db-borrowed">Когда <span class="fw-normal">— пусто: сегодня</span></label>
+      <input class="form-control" id="db-borrowed" name="borrowed" type="date" value="{{with $d}}{{.BorrowedOn}}{{end}}"></div>
+    <div class="field"><label class="form-label" for="db-due">Вернуть до <span class="fw-normal">— необязательно</span></label>
+      <input class="form-control" id="db-due" name="due" type="date" value="{{with $d}}{{.DueOn}}{{end}}"></div>
+  </div>
+  <div class="field">
+    <label class="form-label" for="db-note">Заметка</label>
+    <textarea class="form-control" id="db-note" name="note" rows="2">{{with $d}}{{.Note}}{{end}}</textarea>
+  </div>
+  {{template "formfoot" (dict)}}
+</form>
+{{end}}
+{{end}}{{end}}
+
+{{define "finance/repayform"}}{{with .Data}}{{$d := .D}}{{$loc := .Loc}}
+{{template "dlghead" (or (and $d.TheyOwe "Мне вернули") "Я вернул")}}
+<p class="muted">{{$d.ContactName}} · осталось {{money $d.Remaining $d.Currency}} из {{money $d.Amount $d.Currency}}. Возврат можно вносить частями.</p>
+<form method="post" action="/finance/debts/{{$d.ID}}/repayments" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <div class="field-row">
+    <div class="field"><label class="form-label" for="r-amount">Сумма, {{cursym $d.Currency}}</label>
+      <input class="form-control num" id="r-amount" name="amount" inputmode="decimal" autocomplete="off" data-need="введите сумму"></div>
+    <div class="field"><label class="form-label" for="r-date">Дата <span class="fw-normal">— пусто: сегодня</span></label>
+      <input class="form-control" id="r-date" name="date" type="date"></div>
+  </div>
+  {{template "formfoot" (dict "Label" "Записать")}}
+</form>
+{{if $d.Repayments}}
+<h3 class="card-title mt-3 mb-1">Возвраты</h3>
+<ul class="rows">{{range $d.Repayments}}<li class="row-i"><span class="grow">{{dlong (pdate .PaidOn $loc)}}</span><span class="v">{{money .Amount $d.Currency}}</span>
+  <button type="button" class="btn btn-outline-primary btn-sq" data-post="/finance/debt-repayments/{{.ID}}/delete" data-confirm="Удалить возврат?" data-confirm-text="Сразу после удаления можно нажать «Отменить»." aria-label="Удалить возврат от {{dlong (pdate .PaidOn $loc)}}">{{icon "trash-2"}}</button></li>{{end}}</ul>
+{{end}}
+{{end}}{{end}}
+
+{{/* Карточка «Долги» на странице контакта. */}}
+{{define "debts/contactcard"}}{{$loc := .Loc}}
+<section class="card-x" aria-labelledby="cdebts-h">
+  <div class="card-head mb-2"><h2 class="card-title" id="cdebts-h">Долги</h2><a href="/finance/debts">Все долги →</a></div>
+  {{range $i, $d := .Active}}
+  {{if $i}}<hr style="border-color: var(--c-line); opacity: 1">{{end}}
+  <div class="fs-4 fw-bold num">{{money $d.Remaining $d.Currency}}</div>
+  <div class="mb-2">{{if $d.TheyOwe}}{{$d.ContactName}} должен вам{{else}}Вы должны: {{$d.ContactName}}{{end}}, осталось из {{money $d.Amount $d.Currency}}</div>
+  {{template "bar" (dict "Pct" $d.RepaidPct "Label" (printf "Возвращено %d %%" $d.RepaidPct))}}
+  <div class="small-text muted my-2">{{if $d.Repaid}}Возвращено {{money $d.Repaid $d.Currency}}{{else}}Пока ничего не возвращено{{end}} · с {{dlong (pdate $d.BorrowedOn $loc)}} · {{if $d.DueOn}}до {{dlong (pdate $d.DueOn $loc)}}{{else}}без срока{{end}}</div>
+  <button type="button" class="btn btn-outline-primary w-100" data-dialog="/finance/debts/{{$d.ID}}/repay">{{if $d.TheyOwe}}Мне вернули{{else}}Я вернул{{end}}</button>
+  {{else}}
+  <p class="muted">Долгов нет.</p>
+  <button type="button" class="btn btn-outline-primary" data-dialog="/finance/debts/new?contact={{.ContactID}}">Добавить долг</button>
+  {{end}}
+</section>{{end}}

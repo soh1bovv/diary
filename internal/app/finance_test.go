@@ -76,3 +76,81 @@ func TestExpensesHTTP(t *testing.T) {
 		t.Fatal("исчерпанный бюджет должен быть оранжевым")
 	}
 }
+
+func TestStage3HTTP(t *testing.T) {
+	ta := newTestApp(t)
+	a, _ := ta.signup(t, "Аня")
+	b, _ := ta.signup(t, "Боря")
+	for _, p := range []string{"/finance/income", "/finance/subscriptions", "/finance/loans", "/finance/debts", "/finance/debts/new", "/finance/income/new", "/finance/deposits/new", "/finance/subscriptions/new", "/finance/loans/new"} {
+		if code, _ := a.get(p); code != 200 {
+			t.Errorf("%s: %d", p, code)
+		}
+	}
+	// Без контактов форма долга предлагает сначала добавить контакт.
+	if _, body := a.get("/finance/debts/new"); !strings.Contains(body, "Сначала добавьте контакт") {
+		t.Fatal("форма долга без контактов")
+	}
+	if code, body := a.post("/finance/debts", url.Values{"direction": {"i_owe"}, "amount": {"300"}}); code != 422 || !strings.Contains(body, "привязан к контакту") {
+		t.Fatalf("долг без контакта: %d %s", code, body)
+	}
+	a.post("/contacts", url.Values{"name": {"Рустам"}})
+	cid := ta.firstContactID(t)
+	if code, body := a.post("/finance/debts", url.Values{"contact": {cid}, "direction": {"i_owe"}, "amount": {"300"}, "borrowed": {"2026-11-20"}, "due": {"2026-11-30"}}); code != 200 {
+		t.Fatalf("долг: %d %s", code, body)
+	}
+	_, body := a.get("/finance/debts")
+	if !strings.Contains(body, "Рустам") || !strings.Contains(body, "Я вернул") || !strings.Contains(body, "до 30 ноября") {
+		t.Fatal("долг не показан")
+	}
+	if _, card := a.get("/contacts/" + cid); !strings.Contains(card, "Вы должны: Рустам") {
+		t.Fatal("долг не показан на карточке контакта")
+	}
+	var debtID string
+	ta.DB.QueryRow(`SELECT id FROM debts`).Scan(&debtID)
+	if code, body := a.post("/finance/debts/"+debtID+"/repayments", url.Values{"amount": {"500"}}); code != 422 || !strings.Contains(body, "больше остатка") {
+		t.Fatalf("возврат больше долга: %d %s", code, body)
+	}
+	a.post("/finance/debts/"+debtID+"/repayments", url.Values{"amount": {"100"}})
+	if _, body := a.get("/finance/debts"); !strings.Contains(body, "Возвращено 100 сом.") || !strings.Contains(body, "200 сом.") {
+		t.Fatal("частичный возврат")
+	}
+	if code, body := a.post("/finance/debts/"+debtID+"/repayments", url.Values{"amount": {"200"}}); code != 200 || !strings.Contains(body, "Долг закрыт") {
+		t.Fatalf("закрытие долга: %s", body)
+	}
+	if _, body := a.get("/finance/debts"); !strings.Contains(body, "Закрытые долги: 1") {
+		t.Fatal("закрытый долг не ушёл из активных")
+	}
+	// Подписки: итог в заголовке равен сумме по таблице с пересчётом годовых.
+	var acc string
+	ta.DB.QueryRow(`SELECT a.id FROM accounts a JOIN users u ON u.id = a.user_id WHERE u.name = 'Аня' AND a.name = 'Карта'`).Scan(&acc)
+	a.post("/finance/subscriptions", url.Values{"name": {"Музыка"}, "amount": {"39"}, "period": {"month"}, "next": {"2026-12-02"}, "account": {acc}})
+	a.post("/finance/subscriptions", url.Values{"name": {"Облако для фото"}, "amount": {"300"}, "period": {"year"}, "next": {"2027-03-14"}, "account": {acc}})
+	a.post("/finance/subscriptions", url.Values{"name": {"Мобильная связь"}, "amount": {"60"}, "period": {"month"}, "next": {"2026-12-01"}})
+	if _, body := a.get("/finance/subscriptions"); !strings.Contains(body, "124 сом.") || !strings.Contains(body, "Годовые подписки пересчитаны на месяц") {
+		t.Fatal("подписки в месяц")
+	}
+	// Кредит с уже выплаченной частью.
+	a.post("/finance/loans", url.Values{"name": {"Потребительский кредит"}, "bank": {"Ориёнбонк"}, "initial": {"15 000"}, "payment": {"1 000"}, "day": {"15"}, "paid": {"6 000"}})
+	if _, body := a.get("/finance/loans"); !strings.Contains(body, "9 000 сом.") || !strings.Contains(body, "40 %") {
+		t.Fatal("остаток кредита")
+	}
+	// Депозит с банком «Другой».
+	if code, body := a.post("/finance/deposits", url.Values{"bank": {"other"}, "bank_other": {"Мой банк"}, "amount": {"10 000"}, "rate": {"12"}, "term": {"12"}, "opened": {"2026-09-10"}}); code != 200 {
+		t.Fatalf("депозит: %s", body)
+	}
+	if _, body := a.get("/finance/income"); !strings.Contains(body, "Мой банк") || !strings.Contains(body, "&#43;1\u00a0200\u00a0сом. к концу срока") || !strings.Contains(body, "12 % годовых") {
+		t.Fatal("депозит не показан")
+	}
+	// Б не видит ничего из этого.
+	for _, p := range []string{"/finance/debts", "/finance/subscriptions", "/finance/loans", "/finance/income"} {
+		_, body := b.get(p)
+		for _, s := range []string{"Рустам", "Музыка", "Потребительский", "Мой банк"} {
+			if strings.Contains(body, s) {
+				t.Fatalf("Б видит %q на %s", s, p)
+			}
+		}
+	}
+	if code, _ := b.get("/finance/debts/" + debtID + "/repay"); code != 404 {
+		t.Fatal("Б открыл долг А")
+	}
+}

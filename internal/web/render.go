@@ -115,6 +115,19 @@ func Funcs() template.FuncMap {
 			}
 			return strings.Join(parts, " + ")
 		},
+		// pdate — дата YYYY-MM-DD в часовом поясе loc.
+		"pdate": func(s string, loc *time.Location) time.Time {
+			t, _ := time.ParseInLocation("2006-01-02", s, loc)
+			return t
+		},
+		// rate — ставка из сотых долей процента: 1200 → «12», 1250 → «12,5».
+		"rate": func(bp int64) string {
+			s := money.Number(bp)
+			if strings.Contains(s, ",") {
+				s = strings.TrimSuffix(s, "0")
+			}
+			return s
+		},
 		// negcur — расход в таблице: «−14» для сомони, «−20 $» для долларов.
 		"negcur": func(v int64, cur string) string {
 			if cur == money.USD {

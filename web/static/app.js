@@ -180,8 +180,27 @@
     });
   }
 
+  // <select data-other="id">: при выборе «other» показывает и включает поле с ручным вводом.
+  function initOther(root) {
+    $$("select[data-other]", root).forEach((sel) => {
+      const target = document.getElementById(sel.dataset.other);
+      if (!target) return;
+      const sync = () => {
+        const on = sel.value === "other";
+        target.hidden = !on;
+        $$("input", target).forEach((i) => (i.disabled = !on));
+      };
+      if (!sel.dataset.bound) {
+        sel.dataset.bound = "1";
+        sel.addEventListener("change", () => { sync(); const f = sel.closest("form[data-validate]"); if (f) validate(f); });
+      }
+      sync();
+    });
+  }
+
   // ---------- Инициализация фрагментов ----------
   function init(root) {
+    initOther(root || document);
     initForms(root || document);
     $$("[data-autoclick]", root).forEach((el) => { el.removeAttribute("data-autoclick"); el.click(); });
     document.dispatchEvent(new CustomEvent("diary:init", { detail: root || document }));
@@ -268,6 +287,10 @@
     if ((e.key === "Enter" || e.key === " ") && t.matches && t.matches("tr[data-href]")) {
       e.preventDefault();
       location.href = t.dataset.href;
+    }
+    if ((e.key === "Enter" || e.key === " ") && t.matches && t.matches("tr[data-dialog]")) {
+      e.preventDefault();
+      openDialog(t.dataset.dialog);
     }
     if (e.key === "Escape") $$("details.menu-wrap[open], details.usermenu[open]").forEach((d) => (d.open = false));
   });
