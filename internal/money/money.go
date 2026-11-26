@@ -145,6 +145,9 @@ func Parse(s string) (int64, error) {
 
 // Input форматирует сумму для поля ввода при правке: «1250,5» → «1250,50», «6380».
 func Input(minor int64) string {
+	if minor < 0 {
+		return "-" + Input(-minor)
+	}
 	if minor%100 == 0 {
 		return strconv.FormatInt(minor/100, 10)
 	}

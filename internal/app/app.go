@@ -31,6 +31,8 @@ type App struct {
 
 	Contacts  *contacts.Store
 	ContactsH *contacts.Handlers
+	Finance   *finance.Service
+	FinanceH  *finance.Handlers
 }
 
 // DBPath — путь к файлу базы.
@@ -74,6 +76,8 @@ func New(d *sql.DB, loc *time.Location, dataDir string) (*App, error) {
 	a := &App{DB: d, Auth: as, Server: srv}
 	a.Contacts = &contacts.Store{DB: d}
 	a.ContactsH = contacts.Register(srv, a.Contacts)
+	a.Finance = &finance.Service{Store: &finance.Store{DB: d}, Loc: loc, Now: func() time.Time { return srv.NowFunc() }}
+	a.FinanceH = finance.Register(srv, a.Finance)
 	registerStubs(srv)
 	return a, nil
 }
@@ -82,7 +86,6 @@ func New(d *sql.DB, loc *time.Location, dataDir string) (*App, error) {
 func registerStubs(s *web.Server) {
 	stubs := []struct{ path, title, active, sub string }{
 		{"/today", "Сегодня", "today", ""},
-		{"/finance/expenses", "Расходы", "finance", "expenses"},
 		{"/finance/income", "Доходы", "finance", "income"},
 		{"/finance/subscriptions", "Подписки", "finance", "subscriptions"},
 		{"/finance/loans", "Кредиты", "finance", "loans"},

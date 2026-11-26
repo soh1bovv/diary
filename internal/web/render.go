@@ -104,6 +104,24 @@ func Funcs() template.FuncMap {
 		"num":    money.Number,
 		"input":  money.Input,
 		"multi":  func(m money.Multi) string { return m.Format() },
+		// mshort — компактно для таблиц: сомони без подписи, доллары с «$».
+		"mshort": func(m money.Multi) string {
+			var parts []string
+			if v := m.Get(money.TJS); v != 0 {
+				parts = append(parts, money.Number(v))
+			}
+			if v := m.Get(money.USD); v != 0 {
+				parts = append(parts, money.Format(v, money.USD))
+			}
+			return strings.Join(parts, " + ")
+		},
+		// negcur — расход в таблице: «−14» для сомони, «−20 $» для долларов.
+		"negcur": func(v int64, cur string) string {
+			if cur == money.USD {
+				return money.Format(-v, cur)
+			}
+			return money.Neg(v)
+		},
 		"dshort": ru.DateShort,
 		"dlong":  ru.DateLong,
 		"dlongy": func(t time.Time, ref time.Time) string { return ru.DateLongYear(t, ref.Year()) },

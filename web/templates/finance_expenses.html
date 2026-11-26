@@ -1,0 +1,189 @@
+{{define "finance/accounts"}}<div class="pills" role="group" aria-label="Счета">
+  <span class="small-text muted me-1">Счета</span>
+  {{range .}}<button type="button" class="acct" data-dialog="/finance/accounts/{{.ID}}/edit" aria-label="{{.Name}}: остаток {{money .Balance .Currency}}. Изменить начальный остаток">{{.Label}}</button>{{end}}
+</div>{{end}}
+
+{{define "finance/expenses"}}{{with .Data}}{{$loc := .Loc}}
+<div class="toolbar">
+  <div class="seg" role="tablist" aria-label="Вид">
+    <a role="tab" href="/finance/expenses?month={{ym .Month}}"{{if not .Days}} class="on" aria-selected="true"{{else}} aria-selected="false"{{end}}>Все операции</a>
+    <a role="tab" href="/finance/expenses?month={{ym .Month}}&view=days"{{if .Days}} class="on" aria-selected="true"{{else}} aria-selected="false"{{end}}>По дням</a>
+  </div>
+  {{template "monthnav" .Nav}}
+</div>
+<div class="toolbar">
+  {{template "finance/accounts" .Accounts}}
+  <button type="button" class="btn btn-primary" data-dialog="/finance/expenses/new">Добавить трату</button>
+</div>
+<section class="card-x" aria-labelledby="exp-h">
+  {{if not .Txs}}
+    <h2 class="visually-hidden" id="exp-h">Расходы за {{monthl .Month}}</h2>
+    {{template "empty" (dict "Text" "В этом месяце данных нет" "Action" "Добавить трату" "Dialog" "/finance/expenses/new")}}
+  {{else}}
+  <div class="ahead">
+    <div class="ahead-l" id="exp-h">Расходы за {{monthl .Month}}</div>
+    <div class="ahead-v">{{multi .Total}}</div>
+  </div>
+  {{if not .Days}}
+  <div class="tbl-wrap">
+    <table class="tbl" role="table">
+      <thead><tr role="row"><th role="columnheader" scope="col">Дата</th><th role="columnheader" scope="col">Что</th><th role="columnheader" scope="col">Категория</th><th role="columnheader" scope="col">Счёт</th><th role="columnheader" scope="col" class="r">Сумма</th></tr></thead>
+      <tbody>
+      {{range .Txs}}
+        <tr role="row" class="click" data-href="/finance/category/{{.CategoryID}}?month={{ym $.Data.Month}}&tx={{.ID}}" tabindex="0">
+          <td role="cell" class="muted-cell nowrap">{{dshort (.Date $loc)}}</td>
+          <td role="cell"><a class="rowlink" href="/finance/category/{{.CategoryID}}?month={{ym $.Data.Month}}&tx={{.ID}}">{{.Title}}</a></td>
+          <td role="cell" class="muted-cell">{{.CategoryName}}</td>
+          <td role="cell" class="muted-cell">{{.AccountName}}</td>
+          <td role="cell" class="sum">{{negcur .Amount .Currency}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  {{with .Matrix}}
+  <div class="tbl-wrap">
+    <table class="tbl" role="table">
+      <caption class="visually-hidden">Расходы по дням и категориям; нажмите на сумму, чтобы увидеть, на что потрачено</caption>
+      <thead><tr role="row"><th role="columnheader" scope="col">День</th>{{range .Categories}}<th role="columnheader" scope="col" class="r">{{.Name}}</th>{{end}}<th role="columnheader" scope="col" class="r">Итого</th></tr></thead>
+      <tbody>
+      {{range $r := .Rows}}
+        <tr role="row">
+          <th role="rowheader" scope="row" class="muted-cell fw-normal nowrap" style="font-size: var(--fs-table); padding: 0 10px; border-bottom: 1px solid var(--c-line)">{{dshort $r.Day}}</th>
+          {{range $i, $cell := $r.Cells}}{{$cat := index $.Data.Matrix.Categories $i}}
+          <td role="cell" class="r">{{if not $cell.IsZero}}<button type="button" class="btn btn-link fw-6" data-dialog="/finance/expenses/day?date={{ymd $r.Day}}&cat={{$cat.ID}}" aria-label="{{$cat.Name}}, {{dlong $r.Day}}: {{multi $cell}}">{{mshort $cell}}</button>{{else}}<span class="muted" aria-hidden="true">·</span>{{end}}</td>
+          {{end}}
+          <td role="cell" class="sum">{{mshort $r.Total}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+      <tfoot><tr role="row"><th role="rowheader" scope="row" style="padding: 0 10px; height: var(--row-h)">Итого</th>{{range .Totals}}<td role="cell" class="r">{{mshort .}}</td>{{end}}<td role="cell" class="sum">{{mshort .Total}}</td></tr></tfoot>
+    </table>
+  </div>
+  {{end}}
+  {{end}}
+  {{end}}
+</section>
+{{end}}{{end}}
+
+{{define "finance/daycell"}}{{with .Data}}
+{{template "dlghead" (printf "%s · %s" .Category.Name (dlong .Day))}}
+<p class="muted mb-2">На что потрачено</p>
+<ul class="rows">
+  {{range .Txs}}<li class="row-i"><span class="grow"><span class="t d-block">{{.Title}}</span><span class="s d-block">{{.AccountName}}</span></span><span class="v">{{money .Amount .Currency}}</span></li>{{end}}
+  <li class="row-i"><span class="grow fw-6">Итого</span><span class="v">{{multi .Total}}</span></li>
+</ul>
+<a class="btn btn-outline-primary mt-3" href="/finance/category/{{.Category.ID}}?month={{.Month}}">Все траты категории</a>
+{{end}}{{end}}
+
+{{define "finance/category"}}{{with .Data}}{{$loc := .Loc}}{{$c := .Category}}{{$inc := eq $c.Kind "income"}}
+<div class="toolbar">
+  <div>
+    {{if $inc}}Получено{{else}}Потрачено{{end}} в {{monthp .Month}}: <strong class="num">{{multi .Budget.SpentFX}}</strong>{{if .Budget.Limit}} из {{tjs .Budget.Limit}}{{end}}
+    {{if not $inc}}<button type="button" class="btn btn-link" data-dialog="/finance/category/{{$c.ID}}/budget">{{if .Budget.Limit}}Изменить бюджет{{else}}Задать бюджет{{end}}</button>{{end}}
+    {{if .Budget.Limit}}<div class="mt-2" style="max-width: 420px">{{template "bar" (dict "Pct" .Budget.Pct "Warn" .Budget.Exhausted "Label" (printf "Бюджет использован на %d %%" .Budget.Pct))}}
+      {{if .Budget.Exhausted}}<div class="small-text warn mt-1">Бюджет исчерпан на 100 %</div>{{end}}</div>{{end}}
+  </div>
+  {{if $inc}}<button type="button" class="btn btn-primary" data-dialog="/finance/income/new">Добавить доход</button>{{else}}<button type="button" class="btn btn-primary" data-dialog="/finance/expenses/new">Добавить трату</button>{{end}}
+</div>
+{{if not .Txs}}
+<div class="card-x">{{template "empty" (dict "Text" "В этом месяце данных нет")}}</div>
+{{else}}
+<div class="grid2 align-items-start">
+  <section class="card-x" aria-labelledby="cat-tx-h">
+    <h2 class="card-title mb-3" id="cat-tx-h">{{if $inc}}Доходы{{else}}Траты{{end}}</h2>
+    <div class="tbl-wrap">
+      <table class="tbl" role="table">
+        <thead><tr role="row"><th role="columnheader" scope="col">Дата</th><th role="columnheader" scope="col">Что</th><th role="columnheader" scope="col">Счёт</th><th role="columnheader" scope="col" class="r">Сумма</th><th class="arrow" aria-hidden="true"></th></tr></thead>
+        <tbody>
+        {{range .Txs}}{{$sel := and $.Data.Selected (eq .ID $.Data.Selected.ID)}}
+          <tr role="row" class="click{{if $sel}} sel{{end}}" data-href="/finance/category/{{$c.ID}}?month={{ym $.Data.Month}}&tx={{.ID}}" tabindex="0"{{if $sel}} aria-current="true"{{end}}>
+            <td role="cell" class="muted-cell nowrap">{{dshort (.Date $loc)}}</td>
+            <td role="cell" class="fw-6"><a class="rowlink" href="/finance/category/{{$c.ID}}?month={{ym $.Data.Month}}&tx={{.ID}}">{{.Title}}</a></td>
+            <td role="cell" class="muted-cell">{{.AccountName}}</td>
+            <td role="cell" class="sum{{if $inc}} income{{end}}">{{if $inc}}+{{end}}{{money .Amount .Currency}}</td>
+            <td role="cell" class="arrow">{{icon "chevron-right"}}</td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {{with .Selected}}
+  <section class="card-x" aria-labelledby="det-h">
+    <div class="card-head mb-3"><h2 class="card-title" id="det-h">Подробности</h2><span class="pill">{{.CategoryName}}</span></div>
+    <div class="ahead-v mb-3{{if $inc}} income{{end}}">{{if $inc}}+{{end}}{{money .Amount .Currency}}</div>
+    <div class="field-row mb-3">
+      <div><div class="small-text muted">Дата</div><div>{{dlong (.Date $loc)}}</div></div>
+      <div><div class="small-text muted">Счёт</div><div>{{.AccountName}}</div></div>
+    </div>
+    {{if .Note}}<div class="mb-3"><div class="small-text muted">Заметка</div><div>{{.Title}}</div>{{with .Details}}<div style="white-space: pre-line">{{.}}</div>{{end}}</div>{{end}}
+    <div class="btn-row">
+      <button type="button" class="btn btn-outline-primary" data-dialog="/finance/tx/{{.ID}}/edit">Изменить</button>
+      <button type="button" class="btn btn-outline-primary" data-post="/finance/tx/{{.ID}}/delete" data-confirm="{{if $inc}}Удалить доход?{{else}}Удалить трату?{{end}}" data-confirm-text="«{{.Title}}» пропадёт из итогов. Сразу после удаления можно нажать «Отменить».">Удалить</button>
+    </div>
+  </section>
+  {{end}}
+</div>
+{{end}}
+{{end}}{{end}}
+
+{{define "finance/txform"}}{{with .Data}}{{$t := .Tx}}{{$inc := eq .Kind "income"}}
+{{template "dlghead" (or (and $t (or (and $inc "Изменить доход") "Изменить трату")) (or (and $inc "Новый доход") "Новая трата"))}}
+<form method="post" action="{{if $t}}/finance/tx/{{$t.ID}}{{else}}/finance/tx{{end}}" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <input type="hidden" name="kind" value="{{.Kind}}">
+  <div class="field">
+    <label class="form-label" for="tx-amount">Сумма</label>
+    <input class="form-control num" id="tx-amount" name="amount" inputmode="decimal" autocomplete="off" value="{{with $t}}{{input .Amount}}{{end}}" data-need="введите сумму">
+  </div>
+  <fieldset class="field">
+    <legend class="form-label">Категория</legend>
+    <div class="chips" data-group data-need="выберите категорию">
+      {{range .Categories}}<label><input type="radio" name="category" value="{{.ID}}"{{if and $t (eq $t.CategoryID .ID)}} checked{{end}}><span class="chip">{{.Name}}</span></label>{{end}}
+    </div>
+  </fieldset>
+  <div class="field">
+    <label class="form-label" for="tx-date">Дата <span class="fw-normal">— если не указать, будет сегодня</span></label>
+    <input class="form-control" id="tx-date" name="date" type="date" value="{{.Date}}">
+  </div>
+  <fieldset class="field">
+    <legend class="form-label">Счёт <span class="fw-normal">— если не выбрать, {{with index .Accounts 0}}«{{.Name}}»{{end}}</span></legend>
+    <div class="chips">
+      {{range .Accounts}}<label><input type="radio" name="account" value="{{.ID}}"{{if and $t (eq $t.AccountID .ID)}} checked{{end}}><span class="chip">{{.Name}} · {{cursym .Currency}}</span></label>{{end}}
+    </div>
+  </fieldset>
+  <div class="field">
+    <label class="form-label" for="tx-note">Заметка <span class="fw-normal">— первая строка станет названием</span></label>
+    <textarea class="form-control" id="tx-note" name="note" rows="3">{{with $t}}{{.Note}}{{end}}</textarea>
+  </div>
+  {{template "formfoot" (dict)}}
+</form>
+{{end}}{{end}}
+
+{{define "finance/budgetform"}}{{with .Data}}
+{{template "dlghead" (printf "Бюджет: %s" .Name)}}
+<form method="post" action="/finance/category/{{.ID}}/budget" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <div class="field">
+    <label class="form-label" for="b-amount">Бюджет на месяц, сом.</label>
+    <input class="form-control num" id="b-amount" name="budget" inputmode="decimal" autocomplete="off" value="{{if .MonthlyBudget.Valid}}{{input .MonthlyBudget.Int64}}{{end}}" data-need="введите бюджет">
+  </div>
+  {{template "formfoot" (dict)}}
+</form>
+{{if .MonthlyBudget.Valid}}<button type="button" class="btn btn-outline-primary mt-3" data-post="/finance/category/{{.ID}}/budget" data-field-clear="1">Убрать бюджет</button>{{end}}
+{{end}}{{end}}
+
+{{define "finance/accountform"}}{{with .Data}}
+{{template "dlghead" (printf "Счёт «%s»" .Name)}}
+<p class="muted">Остаток считается так: начальный остаток + доходы − расходы. Укажите, сколько было на счёте до первой записи.</p>
+<form method="post" action="/finance/accounts/{{.ID}}" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <div class="field">
+    <label class="form-label" for="a-open">Начальный остаток, {{cursym .Currency}}</label>
+    <input class="form-control num" id="a-open" name="opening" inputmode="decimal" autocomplete="off" value="{{if .OpeningBalance}}{{input .OpeningBalance}}{{end}}" data-need="введите сумму">
+  </div>
+  {{template "formfoot" (dict)}}
+</form>
+{{end}}{{end}}
