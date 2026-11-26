@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -147,6 +148,21 @@ func (c *Ctx) backURL() string {
 		return u.RequestURI()
 	}
 	return "/"
+}
+
+// ParseForm разбирает тело формы в любом формате (urlencoded или multipart).
+func (c *Ctx) ParseForm() error {
+	err := c.R.ParseMultipartForm(MaxBody)
+	if err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		return err
+	}
+	return nil
+}
+
+// FormList — все значения поля (чекбоксы).
+func (c *Ctx) FormList(key string) []string {
+	_ = c.ParseForm()
+	return c.R.Form[key]
 }
 
 // Form возвращает обрезанное значение поля формы.

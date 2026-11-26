@@ -178,6 +178,21 @@ func Funcs() template.FuncMap {
 			return false
 		},
 		"monthnav": NewMonthNav,
+		"seq": func(n int) []int {
+			out := make([]int, n)
+			for i := range out {
+				out[i] = i + 1
+			}
+			return out
+		},
+		// bdayPart: «03-14», 0 → «3» (месяц), 1 → «14» (день).
+		"bdayPart": func(s string, i int) string {
+			parts := strings.Split(s, "-")
+			if len(parts) != 2 {
+				return ""
+			}
+			return strings.TrimLeft(parts[i], "0")
+		},
 	}
 }
 

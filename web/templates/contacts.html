@@ -1,0 +1,216 @@
+{{define "contacts/tabs"}}<nav class="tabs" aria-label="Контакты">
+  <a href="/contacts"{{if eq . "list"}} class="on" aria-current="page"{{end}}>Список</a>
+  <a href="/contacts/memory"{{if eq . "memory"}} class="on" aria-current="page"{{end}}>Вспомнить людей</a>
+</nav>{{end}}
+
+{{define "contacts/list"}}{{with .Data}}
+{{template "contacts/tabs" "list"}}
+<div class="toolbar">
+  <span class="muted">{{.Total}} {{plural .Total "контакт" "контакта" "контактов"}}{{if .NoNote}}, без заметки: {{.NoNote}}{{end}}</span>
+  <button type="button" class="btn btn-primary" data-dialog="/contacts/new">Добавить контакт</button>
+</div>
+{{if .Total}}
+<div class="toolbar">
+  <nav class="chips" aria-label="Фильтр по тегам">
+    <a class="chip{{if not .TagID}} on{{end}}" href="/contacts{{with .Query}}?q={{.}}{{end}}"{{if not .TagID}} aria-current="true"{{end}}>Все</a>
+    {{range .Tags}}<a class="chip{{if eq .ID $.Data.TagID}} on{{end}}" href="/contacts?tag={{.ID}}{{with $.Data.Query}}&q={{.}}{{end}}"{{if eq .ID $.Data.TagID}} aria-current="true"{{end}}>{{.Name}}</a>{{end}}
+  </nav>
+  <form method="get" action="/contacts" role="search" class="d-flex gap-2">
+    {{with .TagID}}<input type="hidden" name="tag" value="{{.}}">{{end}}
+    <label class="visually-hidden" for="cq">Поиск по имени и описанию</label>
+    <input class="form-control" id="cq" type="search" name="q" value="{{.Query}}" placeholder="Поиск по имени и описанию" style="min-width: 240px">
+  </form>
+</div>
+{{end}}
+<div class="card-x">
+  {{if .Contacts}}
+  <ul class="rows">
+    {{range .Contacts}}
+    <li><a class="row-i" href="/contacts/{{.ID}}">
+      <span class="ava" aria-hidden="true">{{initial .Name}}</span>
+      <span class="grow">
+        <span class="t d-block fw-6">{{.Name}}</span>
+        {{if .HasNote}}<span class="s d-block">{{firstline .Description}}</span>{{else}}<span class="s d-block">Пока ничего не записано</span>{{end}}
+        {{with .Phone}}<span class="s d-block xs">{{.}}</span>{{end}}
+      </span>
+      {{if not .HasNote}}<span class="pill pill-warn">Нет заметки</span>{{else if .Tags}}<span class="pill">{{.TagLine}}</span>{{end}}
+      {{icon "chevron-right"}}
+    </a></li>
+    {{end}}
+  </ul>
+  {{else if .Filtered}}
+  {{template "empty" (dict "Text" "Никого не нашлось. Попробуйте другой тег или запрос.")}}
+  {{else}}
+  {{template "empty" (dict "Text" "Здесь будут люди, которых вы знаете: кто это, чем занимается, как познакомились." "Action" "Добавить контакт" "Dialog" "/contacts/new")}}
+  {{end}}
+</div>
+{{end}}{{end}}
+
+{{define "contacts/card"}}{{with .Data}}{{$c := .C}}
+<div class="grid2 align-items-start">
+  <section class="card-x" aria-labelledby="cname">
+    <div class="card-head mb-3">
+      <div class="d-flex gap-3 align-items-center">
+        <span class="ava ava-lg" aria-hidden="true">{{initial $c.Name}}</span>
+        <div>
+          <h2 id="cname" class="h4 fw-bold mb-1">{{$c.Name}}</h2>
+          {{with $c.Phone}}<div class="muted">{{.}}</div>{{end}}
+          {{if $c.Tags}}<div class="pills mt-2">{{range $c.Tags}}<span class="pill">{{.Name}}</span>{{end}}</div>{{end}}
+        </div>
+      </div>
+      <details class="menu-wrap">
+        <summary class="btn btn-outline-primary btn-sq" aria-label="Действия с контактом">{{icon "ellipsis"}}</summary>
+        <div class="dropdown-x" role="menu">
+          <button type="button" role="menuitem" data-dialog="/contacts/{{$c.ID}}/edit">Изменить</button>
+          <button type="button" role="menuitem" data-post="/contacts/{{$c.ID}}/delete" data-confirm="Удалить контакт?" data-confirm-text="{{$c.Name}} пропадёт из списка. Сразу после удаления можно отменить.">Удалить</button>
+        </div>
+      </details>
+    </div>
+    {{template "contacts/field" (dict "L" "Кто это" "V" $c.Description)}}
+    {{template "contacts/field" (dict "L" "Чем занимается" "V" $c.Occupation)}}
+    {{template "contacts/field" (dict "L" "Где и как познакомились" "V" $c.HowMet)}}
+    {{template "contacts/field" (dict "L" "День рождения" "V" $c.BirthdayText)}}
+    {{if $c.Links}}
+    <div class="mb-3">
+      <div class="small-text muted mb-1">Связи</div>
+      <div class="pills">{{range $c.Links}}<a class="pill" href="/contacts/{{.OtherID}}">{{.OtherName}}{{with .Label}} · {{.}}{{end}}</a>{{end}}</div>
+    </div>
+    {{end}}
+    {{template "contacts/field" (dict "L" "Заметки" "V" $c.Note)}}
+    {{if not (or $c.Description $c.Occupation $c.HowMet $c.BirthdayText $c.Note $c.Links)}}
+    <p class="muted">Вы добавили этого человека, но ничего о нём не записали.</p>
+    <button type="button" class="btn btn-outline-primary mb-3" data-dialog="/contacts/{{$c.ID}}/edit">Рассказать, что знаю</button>
+    {{end}}
+    <p class="small-text muted mb-0">Заметки видны только вам</p>
+  </section>
+  {{with .Debts}}{{embed "debts/contactcard" .}}{{end}}
+</div>
+{{end}}{{end}}
+
+{{define "contacts/field"}}{{if .V}}<div class="mb-3">
+  <div class="small-text muted mb-1">{{.L}}</div>
+  <div style="white-space: pre-line">{{.V}}</div>
+</div>{{end}}{{end}}
+
+{{define "contacts/memory"}}{{with .Data}}
+{{template "contacts/tabs" "memory"}}
+<div class="seg mb-3" role="tablist" aria-label="Режим">
+  <a href="/contacts/memory" role="tab"{{if eq .Mode "card"}} class="on" aria-selected="true"{{else}} aria-selected="false"{{end}}>Случайная карточка</a>
+  <a href="/contacts/memory?mode=quiz" role="tab"{{if eq .Mode "quiz"}} class="on" aria-selected="true"{{else}} aria-selected="false"{{end}}>Викторина</a>
+</div>
+<div style="max-width: 480px">
+{{if eq .Mode "card"}}
+  {{with .Card}}{{template "contacts/memorycard" (dict "C" . "CSRF" $.CSRF "Next" "/contacts/memory")}}
+  {{else}}<div class="card-x">{{if $.Data.Total}}{{template "empty" (dict "Text" "Обо всех, кого вы не убрали в архив, уже что-то записано.")}}{{else}}{{template "empty" (dict "Text" "Добавьте контакты — здесь можно будет вспоминать, кто есть кто." "Action" "Добавить контакт" "Dialog" "/contacts/new")}}{{end}}</div>{{end}}
+{{else}}
+  {{with .Quiz}}
+  <section class="card-x" aria-label="Викторина">
+    {{if .Reverse}}
+      <div class="small-text muted mb-1">Кто это?</div>
+      <p class="fs-5 mb-3">{{.Contact.Description}}</p>
+      <details class="mb-3"><summary class="btn btn-outline-primary">Показать имя</summary>
+        <div class="d-flex gap-3 align-items-center mt-3"><span class="ava ava-lg" aria-hidden="true">{{initial .Contact.Name}}</span><div><div class="fs-4 fw-bold">{{.Contact.Name}}</div>{{with .Contact.Phone}}<div class="muted">{{.}}</div>{{end}}</div></div>
+      </details>
+    {{else}}
+      <div class="d-flex gap-3 align-items-center mb-3"><span class="ava ava-lg" aria-hidden="true">{{initial .Contact.Name}}</span><div><div class="fs-4 fw-bold">{{.Contact.Name}}</div>{{with .Contact.Phone}}<div class="muted">{{.}}</div>{{end}}</div></div>
+      <div class="small-text muted mb-2">Вспомните, кто это, и проверьте себя</div>
+      <details class="mb-3"><summary class="btn btn-outline-primary">Показать ответ</summary><p class="mt-3 mb-0">{{.Contact.Description}}</p></details>
+    {{end}}
+    <a class="btn btn-primary" href="/contacts/memory?mode=quiz&skip={{.Contact.ID}}">Следующий</a>
+    <p class="small-text muted mt-3 mb-0">В викторине {{.Count}} {{plural .Count "человек" "человека" "человек"}} — те, о ком есть описание.</p>
+  </section>
+  {{else}}<div class="card-x">{{template "empty" (dict "Text" "Для викторины нужны контакты с описанием «Кто это». Расскажите о ком-нибудь в «Случайной карточке».")}}</div>{{end}}
+{{end}}
+</div>
+{{if .Skipped}}
+<details class="mt-4"><summary class="muted">В архиве: {{len .Skipped}}</summary>
+  <ul class="rows mt-2" style="max-width: 480px">{{range .Skipped}}<li class="row-i"><span class="grow">{{.Name}}</span><button type="button" class="btn btn-outline-primary" data-post="/contacts/{{.ID}}/memory-return">Вернуть</button></li>{{end}}</ul>
+</details>
+{{end}}
+{{end}}{{end}}
+
+{{/* Карточка «что вы знаете об этом человеке» — общая для «Вспомнить людей» и «Сегодня». dict C CSRF Next [Compact] */}}
+{{define "contacts/memorycard"}}<section class="card-x" aria-label="Случайная карточка">
+  <div class="d-flex gap-3 align-items-center mb-3">
+    <span class="ava ava-lg" aria-hidden="true">{{initial .C.Name}}</span>
+    <div><a href="/contacts/{{.C.ID}}" class="fs-4 fw-bold text-reset">{{.C.Name}}</a>{{with .C.Phone}}<div class="muted">{{.}}</div>{{end}}</div>
+  </div>
+  <form method="post" action="/contacts/{{.C.ID}}/describe" data-ajax data-validate>
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="form-label fw-6 text-body" for="desc{{.C.ID}}">Что вы знаете об этом человеке?</label>
+    <textarea class="form-control" id="desc{{.C.ID}}" name="description" rows="3" placeholder="Кто это, чем занимается, где и как познакомились" data-need="напишите, кто это">{{.C.Description}}</textarea>
+    <div class="form-error" data-error role="alert" hidden></div>
+    <div class="form-foot btn-row">
+      <button type="submit" class="btn btn-primary" data-save disabled>Сохранить</button>
+      <a class="btn btn-outline-primary" href="{{.Next}}?skip={{.C.ID}}">Пропустить</a>
+      <button type="button" class="btn btn-outline-primary" data-post="/contacts/{{.C.ID}}/memory-skip">В архив</button>
+    </div>
+  </form>
+</section>{{end}}
+
+{{define "contacts/form"}}{{with .Data}}{{$c := .C}}
+{{template "dlghead" (or (and $c.ID "Изменить контакт") "Новый контакт")}}
+<form method="post" action="{{if $c.ID}}/contacts/{{$c.ID}}{{else}}/contacts{{end}}" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <div class="field">
+    <label class="form-label" for="f-name">Имя</label>
+    <input class="form-control" id="f-name" name="name" value="{{$c.Name}}" autocomplete="off" data-need="введите имя">
+  </div>
+  <div class="field">
+    <label class="form-label" for="f-phone">Телефон</label>
+    <input class="form-control" id="f-phone" name="phone" value="{{$c.Phone}}" inputmode="tel" autocomplete="off" placeholder="+992 …">
+  </div>
+  <div class="field">
+    <label class="form-label" for="f-desc">Кто это</label>
+    <input class="form-control" id="f-desc" name="description" value="{{$c.Description}}" placeholder="Одноклассник, сидели за одной партой">
+  </div>
+  <div class="field">
+    <label class="form-label" for="f-occ">Чем занимается</label>
+    <input class="form-control" id="f-occ" name="occupation" value="{{$c.Occupation}}">
+  </div>
+  <div class="field">
+    <label class="form-label" for="f-met">Где и как познакомились</label>
+    <input class="form-control" id="f-met" name="how_met" value="{{$c.HowMet}}">
+  </div>
+  <fieldset class="field">
+    <legend class="form-label">День рождения</legend>
+    {{template "contacts/bday" (dict "C" $c "Months" .Months)}}
+  </fieldset>
+  <fieldset class="field">
+    <legend class="form-label">Теги</legend>
+    <div class="chips">
+      {{$set := $c.TagSet}}
+      {{range .Tags}}<label><input type="checkbox" name="tag" value="{{.ID}}"{{if has $set .ID}} checked{{end}}><span class="chip">{{.Name}}</span></label>{{end}}
+    </div>
+    <label class="form-label mt-2" for="f-newtag">Новый тег</label>
+    <input class="form-control" id="f-newtag" name="new_tag" autocomplete="off">
+  </fieldset>
+  {{if or .Others $c.Links}}
+  <fieldset class="field">
+    <legend class="form-label">Связи</legend>
+    {{range $c.Links}}<label class="check"><input type="checkbox" name="remove_link" value="{{.ID}}"> Убрать связь: {{.OtherName}}{{with .Label}} · {{.}}{{end}}</label>{{end}}
+    {{if .Others}}
+    <div class="field-row">
+      <div><label class="visually-hidden" for="f-link">Связать с</label>
+        <select class="form-select" id="f-link" name="link_to"><option value="">Связать с…</option>{{range .Others}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></div>
+      <div><label class="visually-hidden" for="f-linkl">Кем приходится</label>
+        <input class="form-control" id="f-linkl" name="link_label" placeholder="Кем приходится: одноклассник"></div>
+    </div>
+    {{end}}
+  </fieldset>
+  {{end}}
+  <div class="field">
+    <label class="form-label" for="f-note">Заметки</label>
+    <textarea class="form-control" id="f-note" name="note" rows="3">{{$c.Note}}</textarea>
+  </div>
+  {{template "formfoot" (dict)}}
+</form>
+{{end}}{{end}}
+
+{{define "contacts/bday"}}{{$parts := .C.Birthday}}
+<div class="field-row">
+  <div><label class="visually-hidden" for="f-bd">День</label>
+    <select class="form-select" id="f-bd" name="bday_day"><option value="">День</option>{{range $i := seq 31}}<option value="{{$i}}"{{if eq (str $i) (bdayPart $parts 1)}} selected{{end}}>{{$i}}</option>{{end}}</select></div>
+  <div><label class="visually-hidden" for="f-bm">Месяц</label>
+    <select class="form-select" id="f-bm" name="bday_month"><option value="">Месяц</option>{{range $i, $m := .Months}}<option value="{{add $i 1}}"{{if eq (str (add $i 1)) (bdayPart $parts 0)}} selected{{end}}>{{$m}}</option>{{end}}</select></div>
+</div>{{end}}

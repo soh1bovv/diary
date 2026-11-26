@@ -8,6 +8,10 @@
 
   // ---------- Запросы ----------
   async function post(url, body) {
+    // Обычные формы отправляем как urlencoded; multipart — только если есть файлы.
+    if (body instanceof FormData && !Array.from(body.values()).some((v) => v instanceof File)) {
+      body = new URLSearchParams(body);
+    }
     const res = await fetch(url, {
       method: "POST",
       headers: { "X-Requested-With": "fetch", "X-CSRF-Token": csrf() },

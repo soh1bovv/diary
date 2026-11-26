@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"diary/internal/auth"
+	"diary/internal/contacts"
 	"diary/internal/db"
 	"diary/internal/finance"
 	"diary/internal/web"
@@ -27,6 +28,9 @@ type App struct {
 	Auth   *auth.Service
 	Server *web.Server
 	Config Config
+
+	Contacts  *contacts.Store
+	ContactsH *contacts.Handlers
 }
 
 // DBPath — путь к файлу базы.
@@ -66,8 +70,12 @@ func New(d *sql.DB, loc *time.Location, dataDir string) (*App, error) {
 		return nil, err
 	}
 	as.OnUserCreated(finance.InitUser)
+	as.OnUserCreated(contacts.InitUser)
+	a := &App{DB: d, Auth: as, Server: srv}
+	a.Contacts = &contacts.Store{DB: d}
+	a.ContactsH = contacts.Register(srv, a.Contacts)
 	registerStubs(srv)
-	return &App{DB: d, Auth: as, Server: srv}, nil
+	return a, nil
 }
 
 // registerStubs — заглушки разделов, которые ещё не реализованы.
@@ -80,7 +88,6 @@ func registerStubs(s *web.Server) {
 		{"/finance/loans", "Кредиты", "finance", "loans"},
 		{"/finance/debts", "Долги", "finance", "debts"},
 		{"/health", "Здоровье", "health", ""},
-		{"/contacts", "Контакты", "contacts", ""},
 		{"/month", "Итоги месяца", "month", ""},
 		{"/data", "Данные", "", ""},
 	}
