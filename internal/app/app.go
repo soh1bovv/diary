@@ -13,6 +13,7 @@ import (
 	"diary/internal/db"
 	"diary/internal/finance"
 	"diary/internal/health"
+	"diary/internal/month"
 	"diary/internal/today"
 	"diary/internal/web"
 )
@@ -89,6 +90,7 @@ func New(d *sql.DB, loc *time.Location, dataDir string) (*App, error) {
 	a.HealthH = health.Register(srv, a.Health)
 	a.Today = &today.Service{Store: &today.Store{DB: d}, Finance: a.Finance, Health: a.Health}
 	today.Register(srv, a.Today, a.Contacts)
+	month.Register(srv, a.Today, a.Contacts)
 	registerStubs(srv)
 	return a, nil
 }
@@ -96,7 +98,6 @@ func New(d *sql.DB, loc *time.Location, dataDir string) (*App, error) {
 // registerStubs — заглушки разделов, которые ещё не реализованы.
 func registerStubs(s *web.Server) {
 	stubs := []struct{ path, title, active, sub string }{
-		{"/month", "Итоги месяца", "month", ""},
 		{"/data", "Данные", "", ""},
 	}
 	for _, st := range stubs {

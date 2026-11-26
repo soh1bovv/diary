@@ -198,8 +198,42 @@
     });
   }
 
+  // Лента месяца: фильтр-чипы и «Показать ещё N».
+  function applyFeed(box) {
+    const kind = box.dataset.kind || "";
+    const limit = parseInt(box.dataset.limit || "5", 10);
+    const expanded = box.dataset.expanded === "1";
+    const items = $$("[data-feed-list] > li", box).filter((li) => !kind || li.dataset.kind === kind);
+    $$("[data-feed-list] > li", box).forEach((li) => (li.hidden = true));
+    items.forEach((li, i) => (li.hidden = !expanded && i >= limit));
+    const more = $("[data-feed-more]", box);
+    const rest = items.length - limit;
+    if (more) { more.hidden = expanded || rest <= 0; more.textContent = "Показать ещё " + rest; }
+    const empty = $("[data-feed-empty]", box);
+    if (empty) empty.hidden = items.length > 0;
+  }
+  function initFeed(root) {
+    $$("[data-feed]", root).forEach((box) => {
+      if (!box.dataset.bound) {
+        box.dataset.bound = "1";
+        box.addEventListener("click", (e) => {
+          const chip = e.target.closest("[data-feed-filter]");
+          if (chip) {
+            box.dataset.kind = chip.dataset.feedFilter;
+            box.dataset.expanded = "";
+            $$("[data-feed-filter]", box).forEach((c) => { const on = c === chip; c.classList.toggle("on", on); c.setAttribute("aria-pressed", on ? "true" : "false"); });
+            applyFeed(box);
+          }
+          if (e.target.closest("[data-feed-more]")) { box.dataset.expanded = "1"; applyFeed(box); }
+        });
+      }
+      applyFeed(box);
+    });
+  }
+
   // ---------- Инициализация фрагментов ----------
   function init(root) {
+    initFeed(root || document);
     initOther(root || document);
     initForms(root || document);
     $$("[data-autoclick]", root).forEach((el) => { el.removeAttribute("data-autoclick"); el.click(); });

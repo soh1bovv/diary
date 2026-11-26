@@ -1,0 +1,83 @@
+{{define "month/page"}}{{with .Data}}
+<div class="toolbar">
+  {{template "monthnav" .Nav}}
+  {{if not .DataUpTo.IsZero}}<span class="small-text muted">данные по {{dlong .DataUpTo}}</span>{{end}}
+</div>
+{{if .Empty}}
+<div class="card-x">{{template "empty" (dict "Text" "В этом месяце данных нет")}}</div>
+{{else}}
+{{with .Summary}}<section class="card-x mb-3" aria-label="Вывод месяца"><p class="mb-0 fs-6">{{.}}</p></section>{{end}}
+
+<div class="grid4 mb-3">
+  <section class="card-x tile" aria-label="Остаток денег">
+    <div class="small-text muted">Остаток денег</div>
+    {{if .Cur.HasMoney}}<div class="tile-v{{if gt .Cur.Balance 0}} income{{end}}">{{if gt .Cur.Balance 0}}+{{end}}{{num .Cur.Balance}}</div><div class="small-text muted">сом. за месяц</div>{{else}}<div class="tile-v">—</div>{{end}}
+  </section>
+  <section class="card-x tile" aria-label="Вес">
+    <div class="small-text muted">Вес</div>
+    {{if .Cur.HasWeight}}<div class="tile-v">{{signkg .Cur.Weight.Delta}} кг</div><div class="small-text muted">{{kg .Cur.Weight.First}} → {{kg .Cur.Weight.Last}}</div>
+    {{else if .Cur.Weight.Points}}<div class="tile-v">{{kg .Cur.Weight.Last}} кг</div><div class="small-text muted">одно взвешивание</div>{{else}}<div class="tile-v">—</div>{{end}}
+  </section>
+  <section class="card-x tile" aria-label="Шаги в день">
+    <div class="small-text muted">Шаги в день</div>
+    {{if .Cur.HasSteps}}<div class="tile-v">{{int .Cur.StepsAvg}}</div>{{if .HasStepDiff}}<div class="small-text muted">{{if gt .StepsDiff 0}}+{{end}}{{int .StepsDiff}} к {{monthd .Prev.Month}}</div>{{end}}{{else}}<div class="tile-v">—</div>{{end}}
+  </section>
+  <section class="card-x tile" aria-label="Самочувствие">
+    <div class="small-text muted">Самочувствие</div>
+    {{if .Cur.HasMood}}<div class="tile-v">{{dec1 .Cur.Mood}} из 5</div>{{if .Prev.HasMood}}<div class="small-text muted">{{if gt .Cur.Mood .Prev.Mood}}↑ {{else if lt .Cur.Mood .Prev.Mood}}↓ {{end}}в {{.PrevPrep}} {{dec1 .Prev.Mood}}</div>{{end}}{{else}}<div class="tile-v">—</div>{{end}}
+  </section>
+</div>
+
+<div class="grid2 mb-3 align-items-stretch">
+  <section class="card-x" aria-labelledby="m-money">
+    <h2 class="card-title mb-3" id="m-money">Деньги</h2>
+    <div class="d-flex justify-content-between"><span>Заработано</span><strong class="num">{{multi .Cur.Income}}</strong></div>
+    <div class="my-2">{{template "bar" (dict "Pct" .IncomeBar "Label" "Заработано")}}</div>
+    {{if .HasIncomePct}}<div class="small-text muted mb-3">{{if gt .IncomePct 0}}+{{end}}{{int .IncomePct}}% к {{monthd .Prev.Month}}</div>{{else}}<div class="mb-3"></div>{{end}}
+    <div class="d-flex justify-content-between"><span>Потрачено</span><strong class="num">{{multi .Cur.Expense}}</strong></div>
+    <div class="my-2">{{template "bar" (dict "Pct" .ExpenseBar "Gray" true "Label" "Потрачено")}}</div>
+    {{if .HasExpensePct}}<div class="small-text muted">{{if gt .ExpensePct 0}}+{{end}}{{int .ExpensePct}}% к {{monthd .Prev.Month}}</div>{{end}}
+  </section>
+  <section class="card-x" aria-labelledby="m-body">
+    <h2 class="card-title mb-3" id="m-body">Вес и питание</h2>
+    {{if .Cur.Weight.Points}}
+    <div class="d-flex justify-content-between small-text fw-6 num"><span>{{kg .Cur.Weight.First}}</span><span>{{kg .Cur.Weight.Last}}</span></div>
+    {{.WeightChart}}
+    <div class="d-flex justify-content-between small-text muted mt-1"><span>{{dshort .WeightFirstDay}}</span><span>{{dshort .WeightLastDay}}</span></div>
+    {{else}}<p class="muted">Взвешиваний в этом месяце нет.</p>{{end}}
+    {{if .Cur.HasDeficit}}
+    <p class="mt-3 mb-0">Вы едите на {{int (abs .Cur.Deficit)}} ккал в день {{if ge .Cur.Deficit 0}}меньше{{else}}больше{{end}}, чем тратите.{{if .HasExpected}} По калориям ожидалось около {{signdec .ExpectedTenths}} кг, вышло {{signkg .Cur.Weight.Delta}} кг.{{end}}</p>
+    {{end}}
+  </section>
+</div>
+
+<section class="card-x mb-3 d-flex flex-wrap gap-3 align-items-center" aria-label="Связанные разделы">
+  <a href="/contacts" class="text-body">Новых контактов: <strong>{{.NewContacts}}</strong></a>
+  <span class="muted" aria-hidden="true">·</span>
+  <a href="/finance/debts" class="text-body">Мне должны: <strong>{{multi .TheyOwe}}</strong></a>
+  <span class="muted" aria-hidden="true">·</span>
+  <a href="/finance/debts" class="text-body">Я должен: <strong>{{multi .IOwe}}</strong></a>
+</section>
+
+<section class="card-x" aria-labelledby="m-feed" data-feed data-limit="{{.Limit}}">
+  <h2 class="card-title mb-3" id="m-feed">Лента месяца</h2>
+  <div class="chips mb-2" role="group" aria-label="Фильтр ленты">
+    {{range .Filters}}<button type="button" class="chip{{if eq .Kind ""}} on{{end}}" data-feed-filter="{{.Kind}}" aria-pressed="{{if eq .Kind ""}}true{{else}}false{{end}}">{{.Name}}</button>{{end}}
+  </div>
+  {{if .Feed}}
+  <ul class="rows" data-feed-list>
+    {{range .Feed}}
+    <li class="row-i" data-kind="{{.Kind}}">
+      <span class="grow"><span class="t d-block">{{.Text}}</span><span class="s d-block">{{dlong .Day}} · {{.Label}}</span></span>
+      {{if .Amount}}<span class="text-end"><span class="v d-block{{if .Income}} income{{end}}">{{.Amount}}</span>{{with .Note}}<span class="s d-block">{{.}}</span>{{end}}</span>{{end}}
+    </li>
+    {{end}}
+  </ul>
+  <p class="muted mb-0" data-feed-empty hidden>Таких событий в этом месяце нет.</p>
+  <button type="button" class="btn btn-link fw-6 px-0 mt-2" data-feed-more>Показать ещё</button>
+  {{else}}
+  <p class="muted mb-0">Событий пока нет.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}{{end}}

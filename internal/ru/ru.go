@@ -50,6 +50,11 @@ func MonthName(t time.Time) string { return monthsNom[t.Month()-1] }
 // MonthPrep — «ноябре» (для «Потрачено в ноябре»).
 func MonthPrep(t time.Time) string { return monthsPrep[t.Month()-1] }
 
+var monthsDat = [...]string{"январю", "февралю", "марту", "апрелю", "маю", "июню", "июлю", "августу", "сентябрю", "октябрю", "ноябрю", "декабрю"}
+
+// MonthDat — «октябрю» (для «+300 к октябрю»).
+func MonthDat(t time.Time) string { return monthsDat[t.Month()-1] }
+
 // MonthGen — «ноября».
 func MonthGen(m time.Month) string { return monthsGen[m-1] }
 

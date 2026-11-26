@@ -263,3 +263,7 @@ textarea.form-control { height: auto; min-height: 88px; }
 
 /* Внутри сетки карточки стоят в ряд — без вертикального отступа между соседями. */
 .grid2 > .card-x, .grid3 > .card-x, .grid4 > .card-x { margin-top: 0; }
+
+/* Плитки «Итогов месяца» */
+.tile { padding: 16px; }
+.tile-v { font-size: 22px; font-weight: 600; line-height: 1.3; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }

@@ -153,12 +153,21 @@ func Funcs() template.FuncMap {
 		"monthl":    ru.MonthLower,
 		"monthp":    ru.MonthPrep,
 		"monthname": ru.MonthName,
-		"wd":        ru.WeekdayShort,
-		"int":       func(v any) string { return ru.Int(toInt64(v)) },
-		"dec1":      func(v any) string { return ru.Dec1(toInt64(v)) },
-		"plural":    func(n any, a, b, c string) string { return ru.Plural(toInt64(n), a, b, c) },
-		"ymd":       func(t time.Time) string { return t.Format("2006-01-02") },
-		"ym":        func(t time.Time) string { return t.Format("2006-01") },
+		"monthd":    ru.MonthDat,
+		// signdec — десятые со знаком: −10 → «−1,0», 4 → «+0,4».
+		"signdec": func(v any) string {
+			n := toInt64(v)
+			if n > 0 {
+				return "+" + ru.Dec1(n)
+			}
+			return ru.Dec1(n)
+		},
+		"wd":     ru.WeekdayShort,
+		"int":    func(v any) string { return ru.Int(toInt64(v)) },
+		"dec1":   func(v any) string { return ru.Dec1(toInt64(v)) },
+		"plural": func(n any, a, b, c string) string { return ru.Plural(toInt64(n), a, b, c) },
+		"ymd":    func(t time.Time) string { return t.Format("2006-01-02") },
+		"ym":     func(t time.Time) string { return t.Format("2006-01") },
 		"icon": func(name string) template.HTML {
 			return template.HTML(`<svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#` + template.HTMLEscapeString(name) + `"></use></svg>`)
 		},
