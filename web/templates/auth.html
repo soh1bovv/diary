@@ -1,0 +1,70 @@
+{{define "auth/setup"}}{{with .Data}}
+<h1>Создайте первого пользователя</h1>
+<p class="muted mb-4">Это первый запуск. Придумайте имя и пароль для входа — данные хранятся только на этом компьютере.</p>
+<form method="post" action="/setup" class="card-x" data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  {{template "authfields" .}}
+  <div class="field">
+    <label class="form-label" for="password2">Пароль ещё раз</label>
+    <input class="form-control" id="password2" name="password2" type="password" autocomplete="new-password" data-need="повторите пароль">
+  </div>
+  {{with .Error}}<div class="form-error mb-2" role="alert">{{.}}</div>{{end}}
+  <div class="form-foot"><button type="submit" class="btn btn-primary" data-save disabled>Создать и войти</button><span class="hint" data-hint></span></div>
+</form>
+{{end}}{{end}}
+
+{{define "authfields"}}
+  <div class="field">
+    <label class="form-label" for="name">Имя</label>
+    <input class="form-control" id="name" name="name" value="{{.Name}}" autocomplete="username" autofocus data-need="введите имя">
+  </div>
+  <div class="field">
+    <label class="form-label" for="password">Пароль, не короче 8 символов</label>
+    <input class="form-control" id="password" name="password" type="password" autocomplete="{{if .First}}new-password{{else}}current-password{{end}}" data-need="введите пароль">
+  </div>
+{{end}}
+
+{{define "auth/login"}}{{with .Data}}
+<h1>Дневник жизни</h1>
+<p class="muted mb-4">Войдите, чтобы продолжить.</p>
+<form method="post" action="/login" class="card-x" data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  {{template "authfields" .}}
+  {{with .Error}}<div class="form-error mb-2" role="alert">{{.}}</div>{{end}}
+  <div class="form-foot"><button type="submit" class="btn btn-primary" data-save disabled>Войти</button><span class="hint" data-hint></span></div>
+</form>
+{{end}}{{end}}
+
+{{define "auth/newuser"}}{{with .Data}}
+<div class="card-x" style="max-width: 460px">
+  {{if .Created}}
+  <p class="mb-3" role="status">Пользователь «{{.Created}}» создан. Чтобы войти под ним, выйдите и войдите с его именем и паролем.</p>
+  {{end}}
+  <p class="muted">У нового пользователя будут свои счета, траты, контакты и записи о здоровье. Ваши данные он не увидит.</p>
+  <form method="post" action="/users/new" data-validate>
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <div class="field">
+      <label class="form-label" for="name">Имя</label>
+      <input class="form-control" id="name" name="name" value="{{.Name}}" autocomplete="off" data-need="введите имя">
+    </div>
+    <div class="field">
+      <label class="form-label" for="password">Пароль, не короче 8 символов</label>
+      <input class="form-control" id="password" name="password" type="password" autocomplete="new-password" data-need="введите пароль">
+    </div>
+    <div class="field">
+      <label class="form-label" for="password2">Пароль ещё раз</label>
+      <input class="form-control" id="password2" name="password2" type="password" autocomplete="new-password" data-need="повторите пароль">
+    </div>
+    {{with .Error}}<div class="form-error mb-2" role="alert">{{.}}</div>{{end}}
+    <div class="form-foot"><button type="submit" class="btn btn-primary" data-save disabled>Создать</button><span class="hint" data-hint></span></div>
+  </form>
+</div>
+{{end}}{{end}}
+
+{{define "error"}}<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Дневник жизни</title>
+<link rel="stylesheet" href="/static/vendor/bootstrap.min.css"><link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/app.css"></head>
+<body class="bare"><main class="auth-main"><h1>{{.Title}}</h1><p class="muted">{{.Data}}</p><a class="btn btn-primary" href="/today">На главную</a></main></body></html>{{end}}
+
+{{define "stub"}}<div class="card-x">{{template "empty" (dict "Text" "Этот раздел появится на следующих этапах.")}}</div>{{end}}

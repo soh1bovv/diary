@@ -1,0 +1,52 @@
+/* Design tokens «Дневника жизни». Значения сняты с макета.
+   Контраст проверен: текст ≥ 4,5:1, графики ≥ 3:1 (см. docs/decisions.md). */
+:root {
+  /* Цвета */
+  --c-primary: #5A55A6;        /* кнопки, активный пункт меню, прогресс */
+  --c-primary-hover: #4A4690;
+  --c-primary-soft: #E4E2F3;   /* фон аватаров и выбранной строки */
+  --c-primary-ink: #3E3A7A;    /* буква в аватаре */
+  --c-text: #24232C;
+  --c-muted: #5E5D6B;          /* все подписи */
+  --c-income: #1F7A4D;         /* только суммы дохода */
+  --c-warn: #C0653B;           /* только предупреждения (полоса бюджета 100 %) */
+  --c-warn-text: #9A4A26;      /* текст предупреждения (контраст 5,3:1 на светлом фоне) */
+  --c-warn-soft: #FBE9E1;
+  --c-danger: #C23B3B;         /* корзина при наведении */
+  --c-bg: #F5F5F7;
+  --c-surface: #FFFFFF;
+  --c-border: #E6E6EC;
+  --c-line: #ECECF1;           /* линии между строками */
+  --c-track: #E9E9EF;          /* фон полос прогресса */
+  --c-chip: #F0F0F4;           /* фон тегов */
+  --c-hover: #F7F7FA;          /* подсветка строки */
+  --c-chart: #8580BA;          /* столбики графиков (3,6:1) */
+  --c-chart-strong: #5A55A6;   /* сегодняшний столбик, линия веса */
+  --c-side: #25242E;           /* боковое меню */
+  --c-side-text: #D9D8E3;
+  --c-focus: #5A55A6;
+
+  /* Типографика */
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fs-base: 14px;
+  --fs-small: 13px;
+  --fs-xs: 12px;
+  --fs-chart: 11px;
+  --fs-table: 15px;
+  --fs-title: 26px;
+  --fs-amount: 28px;
+  --fs-card-title: 15px;
+
+  /* Размеры */
+  --content-max: 1180px;
+  --side-w: 232px;
+  --btn-h: 35px;
+  --btn-fs: 13px;
+  --btn-radius: 8px;
+  --field-h: 44px;
+  --row-h: 52px;
+  --radius-card: 14px;
+  --pad-card: 20px;
+  --gap: 16px;
+  --bottom-bar-h: 64px;
+}

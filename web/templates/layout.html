@@ -1,0 +1,112 @@
+{{define "layout"}}<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf" content="{{.CSRF}}">
+<title>{{.Title}} · Дневник жизни</title>
+<link rel="stylesheet" href="/static/vendor/bootstrap.min.css">
+<link rel="stylesheet" href="/static/tokens.css">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+<script src="/static/charts.js" defer></script>
+</head>
+<body{{if .Bare}} class="bare"{{end}}>
+{{- if .Bare}}
+<main id="main" class="auth-main">{{embed .Page .}}</main>
+{{- else}}
+<a class="skip" href="#main">Перейти к содержимому</a>
+<div class="app">
+  {{template "sidebar" .}}
+  <main id="main" class="content" tabindex="-1">{{template "main" .}}</main>
+</div>
+{{template "bottombar" .}}
+<dialog id="dlg" class="dlg" aria-labelledby="dlg-title"><div class="dlg-body"></div></dialog>
+<div id="toast" class="toast-box" role="status" aria-live="polite"></div>
+{{- end}}
+</body>
+</html>{{end}}
+
+{{define "main"}}<div class="page" data-title="{{.Title}}">
+  <div class="mtop">
+    <span class="brand-m">Дневник жизни</span>
+    {{template "usermenu" .}}
+  </div>
+  {{template "mobilesub" .}}
+  {{with .Back}}<div class="back"><a class="btn btn-outline-primary" href="{{.URL}}">{{icon "arrow-left"}}{{.Title}}</a></div>{{end}}
+  <header class="page-head">
+    <div>
+      <h1>{{.Title}}</h1>
+      {{- if .Crumbs}}
+      <nav class="crumbs" aria-label="Путь">{{range $i, $c := .Crumbs}}{{if $i}} / {{end}}{{if $c.URL}}<a href="{{$c.URL}}">{{$c.Title}}</a>{{else}}<span>{{$c.Title}}</span>{{end}}{{end}}</nav>
+      {{- else if .Subtitle}}
+      <p class="sub">{{.Subtitle}}</p>
+      {{- end}}
+    </div>
+    {{if .QuickAdd}}{{template "quickadd" .}}{{end}}
+  </header>
+  {{embed .Page .}}
+</div>{{end}}
+
+{{define "sidebar"}}<nav class="side" aria-label="Разделы">
+  <div class="brand">Дневник жизни</div>
+  <ul>
+    <li><a href="/today"{{if eq .Active "today"}} class="on" aria-current="page"{{end}}>{{icon "sun"}}Сегодня</a></li>
+    <li>
+      <a href="/finance/expenses"{{if eq .Active "finance"}} class="on"{{end}} aria-expanded="{{if eq .Active "finance"}}true{{else}}false{{end}}">{{icon "wallet"}}Финансы<span class="caret" aria-hidden="true">{{if eq .Active "finance"}}▴{{else}}▾{{end}}</span></a>
+      {{- if eq .Active "finance"}}
+      <ul class="subnav">
+        {{template "finlinks" .}}
+      </ul>
+      {{- end}}
+    </li>
+    <li><a href="/health"{{if eq .Active "health"}} class="on" aria-current="page"{{end}}>{{icon "heart"}}Здоровье</a></li>
+    <li><a href="/contacts"{{if eq .Active "contacts"}} class="on" aria-current="page"{{end}}>{{icon "users"}}Контакты</a></li>
+    <li><a href="/month"{{if eq .Active "month"}} class="on" aria-current="page"{{end}}>{{icon "calendar-days"}}Итоги месяца</a></li>
+  </ul>
+  <div class="side-foot">{{template "usermenu" .}}</div>
+</nav>{{end}}
+
+{{define "finlinks"}}
+  <li><a href="/finance/expenses"{{if eq .Sub "expenses"}} class="on" aria-current="page"{{end}}>Расходы</a></li>
+  <li><a href="/finance/income"{{if eq .Sub "income"}} class="on" aria-current="page"{{end}}>Доходы</a></li>
+  <li><a href="/finance/subscriptions"{{if eq .Sub "subscriptions"}} class="on" aria-current="page"{{end}}>Подписки</a></li>
+  <li><a href="/finance/loans"{{if eq .Sub "loans"}} class="on" aria-current="page"{{end}}>Кредиты</a></li>
+  <li><a href="/finance/debts"{{if eq .Sub "debts"}} class="on" aria-current="page"{{end}}>Долги</a></li>
+{{end}}
+
+{{define "mobilesub"}}{{if eq .Active "finance"}}<nav class="msub" aria-label="Финансы">
+  <a href="/finance/expenses"{{if eq .Sub "expenses"}} class="on" aria-current="page"{{end}}>Расходы</a>
+  <a href="/finance/income"{{if eq .Sub "income"}} class="on" aria-current="page"{{end}}>Доходы</a>
+  <a href="/finance/subscriptions"{{if eq .Sub "subscriptions"}} class="on" aria-current="page"{{end}}>Подписки</a>
+  <a href="/finance/loans"{{if eq .Sub "loans"}} class="on" aria-current="page"{{end}}>Кредиты</a>
+  <a href="/finance/debts"{{if eq .Sub "debts"}} class="on" aria-current="page"{{end}}>Долги</a>
+</nav>{{end}}{{end}}
+
+{{define "usermenu"}}{{with .User}}<details class="usermenu">
+  <summary aria-label="Меню пользователя {{.Name}}">{{icon "users"}}<span>{{.Name}}</span></summary>
+  <div class="menu">
+    <a href="/data">{{icon "database"}}Данные</a>
+    <a href="/users/new">{{icon "users"}}Новый пользователь</a>
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit">{{icon "log-out"}}Выйти</button></form>
+  </div>
+</details>{{end}}{{end}}
+
+{{define "bottombar"}}<nav class="bottombar" aria-label="Разделы">
+  <a href="/today"{{if eq .Active "today"}} class="on" aria-current="page"{{end}}>{{icon "sun"}}<span>Сегодня</span></a>
+  <a href="/finance/expenses"{{if eq .Active "finance"}} class="on" aria-current="page"{{end}}>{{icon "wallet"}}<span>Финансы</span></a>
+  <a href="/health"{{if eq .Active "health"}} class="on" aria-current="page"{{end}}>{{icon "heart"}}<span>Здоровье</span></a>
+  <a href="/contacts"{{if eq .Active "contacts"}} class="on" aria-current="page"{{end}}>{{icon "users"}}<span>Контакты</span></a>
+  <a href="/month"{{if eq .Active "month"}} class="on" aria-current="page"{{end}}>{{icon "calendar-days"}}<span>Итоги</span></a>
+</nav>{{end}}
+
+{{define "quickadd"}}<details class="menu-wrap">
+  <summary class="btn btn-primary" aria-haspopup="menu">Быстро добавить</summary>
+  <div class="dropdown-x" role="menu">
+    <button type="button" role="menuitem" data-dialog="/finance/expenses/new">Трата</button>
+    <button type="button" role="menuitem" data-dialog="/health/food/new">Еда</button>
+    <button type="button" role="menuitem" data-dialog="/health/measure">Вес или шаги</button>
+    <button type="button" role="menuitem" data-dialog="/contacts/new">Контакт</button>
+    <button type="button" role="menuitem" data-dialog="/finance/debts/new">Долг</button>
+  </div>
+</details>{{end}}

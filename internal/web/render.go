@@ -1,0 +1,198 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"html/template"
+	"io"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	assets "diary/web"
+
+	"diary/internal/money"
+	"diary/internal/ru"
+)
+
+func contextWith(r *http.Request, k, v any) context.Context {
+	return context.WithValue(r.Context(), k, v)
+}
+
+// Renderer держит один набор всех шаблонов. Страница выбирается по имени через функцию embed.
+type Renderer struct {
+	t *template.Template
+}
+
+// NewRenderer разбирает все шаблоны из web/templates.
+func NewRenderer() (*Renderer, error) {
+	r := &Renderer{}
+	t := template.New("").Funcs(Funcs()).Funcs(template.FuncMap{
+		"embed": func(name string, data any) (template.HTML, error) {
+			var b bytes.Buffer
+			if err := r.t.ExecuteTemplate(&b, name, data); err != nil {
+				return "", err
+			}
+			// Результат уже экранирован html/template.
+			return template.HTML(b.String()), nil
+		},
+	})
+	err := fs.WalkDir(assets.FS, "templates", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".html") {
+			return err
+		}
+		b, err := fs.ReadFile(assets.FS, p)
+		if err != nil {
+			return err
+		}
+		if _, err := t.New(p).Parse(string(b)); err != nil {
+			return fmt.Errorf("%s: %w", p, err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	r.t = t
+	return r, nil
+}
+
+// Execute рисует шаблон в буфер и только потом пишет ответ (чтобы ошибка не оставила половину страницы).
+func (r *Renderer) Execute(w io.Writer, name string, data any) error {
+	var b bytes.Buffer
+	if err := r.t.ExecuteTemplate(&b, name, data); err != nil {
+		return err
+	}
+	_, err := b.WriteTo(w)
+	return err
+}
+
+// MonthNav — переключатель месяца.
+type MonthNav struct {
+	Label   string
+	PrevURL string
+	NextURL string
+}
+
+// NewMonthNav строит переключатель для пути с сохранением остальных параметров запроса.
+func NewMonthNav(path string, m time.Time, q url.Values) MonthNav {
+	mk := func(t time.Time) string {
+		v := url.Values{}
+		for k, vs := range q {
+			if k != "month" && k != "tx" {
+				v[k] = vs
+			}
+		}
+		v.Set("month", t.Format("2006-01"))
+		return path + "?" + v.Encode()
+	}
+	return MonthNav{Label: ru.Month(m), PrevURL: mk(m.AddDate(0, -1, 0)), NextURL: mk(m.AddDate(0, 1, 0))}
+}
+
+// Funcs — функции шаблонов.
+func Funcs() template.FuncMap {
+	return template.FuncMap{
+		"money":  money.Format,
+		"tjs":    func(v int64) string { return money.Format(v, money.TJS) },
+		"signed": money.Signed,
+		"neg":    money.Neg,
+		"num":    money.Number,
+		"input":  money.Input,
+		"multi":  func(m money.Multi) string { return m.Format() },
+		"dshort": ru.DateShort,
+		"dlong":  ru.DateLong,
+		"dlongy": func(t time.Time, ref time.Time) string { return ru.DateLongYear(t, ref.Year()) },
+		"month":  ru.Month,
+		"monthl": ru.MonthLower,
+		"monthp": ru.MonthPrep,
+		"wd":     ru.WeekdayShort,
+		"int":    func(v any) string { return ru.Int(toInt64(v)) },
+		"dec1":   func(v any) string { return ru.Dec1(toInt64(v)) },
+		"plural": func(n any, a, b, c string) string { return ru.Plural(toInt64(n), a, b, c) },
+		"ymd":    func(t time.Time) string { return t.Format("2006-01-02") },
+		"ym":     func(t time.Time) string { return t.Format("2006-01") },
+		"icon": func(name string) template.HTML {
+			return template.HTML(`<svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#` + template.HTMLEscapeString(name) + `"></use></svg>`)
+		},
+		"initial": func(s string) string {
+			r, _ := utf8.DecodeRuneInString(strings.TrimSpace(s))
+			if r == utf8.RuneError {
+				return "?"
+			}
+			return string(unicode.ToUpper(r))
+		},
+		"firstline": func(s string) string { l, _, _ := strings.Cut(s, "\n"); return strings.TrimSpace(l) },
+		"restlines": func(s string) string { _, rest, _ := strings.Cut(s, "\n"); return strings.TrimSpace(rest) },
+		"pct": func(part, whole any) int64 {
+			p, w := toInt64(part), toInt64(whole)
+			if w <= 0 || p <= 0 {
+				return 0
+			}
+			if p >= w {
+				return 100
+			}
+			return p * 100 / w
+		},
+		"dict": func(kv ...any) map[string]any {
+			m := map[string]any{}
+			for i := 0; i+1 < len(kv); i += 2 {
+				m[fmt.Sprint(kv[i])] = kv[i+1]
+			}
+			return m
+		},
+		"list": func(v ...any) []any { return v },
+		"add":  func(a, b any) int64 { return toInt64(a) + toInt64(b) },
+		"sub":  func(a, b any) int64 { return toInt64(a) - toInt64(b) },
+		"mul":  func(a, b any) int64 { return toInt64(a) * toInt64(b) },
+		"div": func(a, b any) int64 {
+			bb := toInt64(b)
+			if bb == 0 {
+				return 0
+			}
+			return toInt64(a) / bb
+		},
+		"abs": func(a any) int64 {
+			v := toInt64(a)
+			if v < 0 {
+				return -v
+			}
+			return v
+		},
+		"gt0":    func(a any) bool { return toInt64(a) > 0 },
+		"lt0":    func(a any) bool { return toInt64(a) < 0 },
+		"cursym": money.Symbol,
+		"str":    func(v any) string { return fmt.Sprint(v) },
+		"eqs":    func(a, b any) bool { return fmt.Sprint(a) == fmt.Sprint(b) },
+		"has": func(set any, v any) bool {
+			switch s := set.(type) {
+			case map[int64]bool:
+				return s[toInt64(v)]
+			case map[string]bool:
+				return s[fmt.Sprint(v)]
+			}
+			return false
+		},
+		"monthnav": NewMonthNav,
+	}
+}
+
+func toInt64(v any) int64 {
+	switch x := v.(type) {
+	case int:
+		return int64(x)
+	case int64:
+		return x
+	case int32:
+		return int64(x)
+	case float64:
+		return int64(x)
+	case uint:
+		return int64(x)
+	}
+	return 0
+}

@@ -1,0 +1,37 @@
+{{/* Общие компоненты. Вызов: {{template "имя" данные}}. */}}
+
+{{/* Переключатель месяца: данные — web.MonthNav. */}}
+{{define "monthnav"}}<div class="monthnav" role="group" aria-label="Месяц">
+  <a class="btn btn-outline-primary btn-sq" href="{{.PrevURL}}" aria-label="Предыдущий месяц">{{icon "arrow-left"}}</a>
+  <span class="ml" aria-live="polite">{{.Label}}</span>
+  <a class="btn btn-outline-primary btn-sq" href="{{.NextURL}}" aria-label="Следующий месяц">{{icon "arrow-right"}}</a>
+</div>{{end}}
+
+{{/* Заголовок суммы: dict "Label" "…" "Value" "…" ["Class" "income"]. */}}
+{{define "amounthead"}}<div class="ahead">
+  <div class="ahead-l">{{.Label}}</div>
+  <div class="ahead-v{{with .Class}} {{.}}{{end}}">{{.Value}}</div>
+</div>{{end}}
+
+{{/* Пустое состояние: dict "Text" "…" ["Action" "Добавить трату" "Dialog" "/url"]. */}}
+{{define "empty"}}<div class="empty">
+  <p>{{.Text}}</p>
+  {{with .Action}}<button type="button" class="btn btn-outline-primary" data-dialog="{{$.Dialog}}">{{.}}</button>{{end}}
+</div>{{end}}
+
+{{/* Шапка диалога с заголовком и кнопкой «×». */}}
+{{define "dlghead"}}<div class="dlg-head">
+  <h2 id="dlg-title">{{.}}</h2>
+  <button type="button" class="btn btn-outline-primary btn-sq" data-close aria-label="Закрыть">{{icon "x"}}</button>
+</div>{{end}}
+
+{{/* Подвал формы: «Сохранить» неактивна, пока не заполнены поля data-need; рядом серая подсказка.
+     dict ["Label" "Сохранить"] ["Extra" HTML] */}}
+{{define "formfoot"}}<div class="form-error" data-error role="alert" hidden></div>
+<div class="form-foot">
+  <button type="submit" class="btn btn-primary" data-save disabled>{{or .Label "Сохранить"}}</button>
+  <span class="hint" data-hint aria-live="polite"></span>
+</div>{{end}}
+
+{{/* Полоса прогресса: dict "Pct" 40 ["Warn" true] ["Label" "Выплачено 40 %"]. */}}
+{{define "bar"}}<div class="bar{{if .Warn}} full{{end}}{{if .Gray}} gray{{end}}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Pct}}"{{with .Label}} aria-label="{{.}}"{{end}}><span style="width: {{.Pct}}%"></span></div>{{end}}
