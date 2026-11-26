@@ -28,6 +28,7 @@ func Register(s *web.Server, st *Store) *Handlers {
 	s.Handle("POST /contacts/{id}", h.save)
 	s.Handle("POST /contacts/{id}/delete", h.delete)
 	s.Handle("POST /contacts/{id}/restore", h.restore)
+	s.Handle("GET /contacts/{id}/describe", h.describeForm)
 	s.Handle("POST /contacts/{id}/describe", h.describe)
 	s.Handle("POST /contacts/{id}/memory-skip", h.memorySkip)
 	s.Handle("POST /contacts/{id}/memory-return", h.memoryReturn)
@@ -224,6 +225,21 @@ func (h *Handlers) memory(c *web.Ctx) error {
 		}
 	}
 	return c.Page("contacts/memory", web.View{Title: "Контакты", Subtitle: "Освежите память о людях из вашей книги", Active: "contacts", Data: v})
+}
+
+func (h *Handlers) describeForm(c *web.Ctx) error {
+	id, err := c.ID()
+	if err != nil {
+		return err
+	}
+	ct, err := h.Store.Get(c.Context(), c.UID(), id)
+	if err != nil {
+		return err
+	}
+	if ct == nil {
+		return web.ErrNotFound
+	}
+	return c.Fragment("contacts/describe", ct)
 }
 
 func (h *Handlers) describe(c *web.Ctx) error {

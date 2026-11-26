@@ -1,0 +1,97 @@
+{{define "today/page"}}{{with .Data}}{{$loc := .Today.Location}}
+<section class="card-x d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3" aria-labelledby="mood-h">
+  <h2 class="card-title" id="mood-h">Как самочувствие?</h2>
+  <div class="btn-row" role="group" aria-labelledby="mood-h">
+    {{range .Scores}}<button type="button" class="btn btn-sq {{if eq . $.Data.Mood}}btn-primary{{else}}btn-outline-primary mood-off{{end}}" data-post="/today/mood" data-field-score="{{.}}" aria-pressed="{{if eq . $.Data.Mood}}true{{else}}false{{end}}" aria-label="Самочувствие {{.}} из 5">{{.}}</button>{{end}}
+  </div>
+</section>
+
+<div class="grid2 mb-3 align-items-stretch">
+  <section class="card-x" aria-labelledby="spent-h">
+    <div class="card-head">
+      <div>
+        <a class="card-title" href="/finance/expenses" id="spent-h">Траты сегодня {{icon "chevron-right"}}</a>
+        <div class="fs-3 fw-bold num mt-1">{{multi .SpentTotal}}</div>
+      </div>
+      <button type="button" class="btn btn-outline-primary" data-dialog="/finance/expenses/new">Добавить</button>
+    </div>
+    {{if .Spent}}
+    <ul class="rows mt-2">
+      {{range .Spent}}
+      <li><a class="row-i" href="/finance/category/{{.CategoryID}}?month={{ym $.Data.Today}}&tx={{.ID}}">
+        <span class="grow"><span class="t d-block">{{.Title}}</span><span class="s d-block">{{.CategoryName}} · {{.AccountName}}</span></span>
+        <span class="v">{{money .Amount .Currency}}</span>
+      </a></li>
+      {{end}}
+    </ul>
+    {{if .SpentMore}}<a href="/finance/expenses" class="small-text">Все траты (ещё {{.SpentMore}}) →</a>{{end}}
+    {{else}}
+    <p class="muted mt-3 mb-0">Сегодня трат нет.</p>
+    {{end}}
+  </section>
+  {{template "health/today" (dict "F" .Food "Full" false)}}
+</div>
+
+<section class="card-x d-flex align-items-center gap-4 flex-wrap mb-3" aria-labelledby="steps-h">
+  <div style="min-width: 120px">
+    <h2 class="small-text muted fw-normal m-0" id="steps-h">Шаги сегодня</h2>
+    <div class="fs-3 fw-bold num">{{if .HasSteps}}{{int .Steps}}{{else}}—{{end}}</div>
+  </div>
+  <div class="flex-grow-1 d-flex justify-content-center"><div style="width: 160px">{{.StepsChart}}</div></div>
+  <div class="btn-row">
+    <button type="button" class="btn btn-outline-primary" data-dialog="/health/steps/new">Записать шаги</button>
+    <button type="button" class="btn btn-outline-primary" data-dialog="/health/weight/new">Записать вес</button>
+  </div>
+</section>
+
+<div class="grid2 align-items-stretch">
+  <section class="card-x" aria-labelledby="who-h">
+    <div class="card-head mb-3">
+      <h2 class="card-title" id="who-h">Кто это?</h2>
+      {{with .Who}}{{if not .HasNote}}<span class="pill pill-warn">Нет заметки</span>{{end}}{{end}}
+    </div>
+    {{with .Who}}
+    <div class="d-flex gap-3 align-items-center mb-3">
+      <span class="ava ava-lg" aria-hidden="true">{{initial .Name}}</span>
+      <div><a href="/contacts/{{.ID}}" class="fs-5 fw-bold text-reset">{{.Name}}</a>{{with .Phone}}<div class="muted">{{.}}</div>{{end}}</div>
+    </div>
+    {{if .HasNote}}
+    <p>{{.Description}}</p>
+    <div class="btn-row"><a class="btn btn-primary" href="/contacts/memory">Вспомнить людей</a><a class="btn btn-outline-primary" href="/today?skip={{.ID}}">Пропустить</a></div>
+    {{else}}
+    <p>Вы добавили этого человека, но ничего о нём не записали</p>
+    <div class="btn-row"><button type="button" class="btn btn-primary" data-dialog="/contacts/{{.ID}}/describe">Рассказать, что знаю</button><a class="btn btn-outline-primary" href="/today?skip={{.ID}}">Пропустить</a></div>
+    {{end}}
+    {{else}}
+    {{if .HasPeople}}<p class="muted">Все контакты убраны в архив «Вспомнить людей».</p><a href="/contacts/memory">Вспомнить людей →</a>
+    {{else}}{{template "empty" (dict "Text" "Добавьте людей, которых знаете, — здесь будет случайный человек, чтобы освежить память." "Action" "Добавить контакт" "Dialog" "/contacts/new")}}{{end}}
+    {{end}}
+  </section>
+
+  {{with .Numbers}}
+  <section class="card-x" aria-labelledby="num-h">
+    <div class="card-head mb-2"><h2 class="card-title" id="num-h">{{monthname .Month}} в цифрах</h2><a href="/month" class="small-text text-body">Итоги месяца →</a></div>
+    {{if .Empty}}
+    <p class="muted mb-0">В этом месяце данных нет</p>
+    {{else}}
+    <dl class="numbers mb-0">
+      {{if .HasMoney}}<div><dt>Остаток по деньгам</dt><dd class="{{if gt .Balance 0}}income{{end}}">{{signed .Balance "TJS"}}</dd></div>{{end}}
+      {{if .HasDeficit}}<div><dt>{{if ge .Deficit 0}}Едите меньше, чем тратите{{else}}Едите больше, чем тратите{{end}}</dt><dd>на {{int (abs .Deficit)}} ккал в день</dd></div>{{end}}
+      {{if .HasWeight}}<div><dt>Вес за месяц</dt><dd>{{signkg .Weight.Delta}} кг</dd></div>{{end}}
+      {{if .HasMood}}<div><dt>Среднее самочувствие</dt><dd>{{dec1 .Mood}} из 5</dd></div>{{end}}
+    </dl>
+    {{end}}
+  </section>
+  {{end}}
+</div>
+{{end}}{{end}}
+
+{{define "contacts/describe"}}{{with .Data}}
+{{template "dlghead" (printf "%s — кто это?" .Name)}}
+<form method="post" action="/contacts/{{.ID}}/describe" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <label class="form-label" for="dsc">Что вы знаете об этом человеке?</label>
+  <textarea class="form-control" id="dsc" name="description" rows="3" placeholder="Кто это, чем занимается, где и как познакомились" data-need="напишите, кто это"></textarea>
+  {{template "formfoot" (dict)}}
+</form>
+{{end}}{{end}}

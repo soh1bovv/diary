@@ -13,6 +13,7 @@ import (
 	"diary/internal/db"
 	"diary/internal/finance"
 	"diary/internal/health"
+	"diary/internal/today"
 	"diary/internal/web"
 )
 
@@ -36,6 +37,7 @@ type App struct {
 	FinanceH  *finance.Handlers
 	Health    *health.Service
 	HealthH   *health.Handlers
+	Today     *today.Service
 }
 
 // DBPath — путь к файлу базы.
@@ -85,6 +87,8 @@ func New(d *sql.DB, loc *time.Location, dataDir string) (*App, error) {
 	a.ContactsH.DebtsCard = a.FinanceH.DebtsForContact
 	a.Health = &health.Service{Store: &health.Store{DB: d}, Loc: loc}
 	a.HealthH = health.Register(srv, a.Health)
+	a.Today = &today.Service{Store: &today.Store{DB: d}, Finance: a.Finance, Health: a.Health}
+	today.Register(srv, a.Today, a.Contacts)
 	registerStubs(srv)
 	return a, nil
 }
@@ -92,7 +96,6 @@ func New(d *sql.DB, loc *time.Location, dataDir string) (*App, error) {
 // registerStubs — заглушки разделов, которые ещё не реализованы.
 func registerStubs(s *web.Server) {
 	stubs := []struct{ path, title, active, sub string }{
-		{"/today", "Сегодня", "today", ""},
 		{"/month", "Итоги месяца", "month", ""},
 		{"/data", "Данные", "", ""},
 	}

@@ -255,3 +255,11 @@ textarea.form-control { height: auto; min-height: 88px; }
 .chip-fav > .fav-x { padding: 0 12px 0 6px; border-radius: 0 999px 999px 0; color: var(--c-muted); display: inline-flex; align-items: center; }
 .chip-fav > .fav-x .ic { width: 14px; height: 14px; }
 .chip-fav > .fav-x:hover { color: var(--c-danger); }
+
+/* «Месяц в цифрах» */
+.numbers > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
+.numbers dt { font-weight: 400; color: var(--c-text); }
+.numbers dd { margin: 0; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Внутри сетки карточки стоят в ряд — без вертикального отступа между соседями. */
+.grid2 > .card-x, .grid3 > .card-x, .grid4 > .card-x { margin-top: 0; }
