@@ -1,0 +1,53 @@
+{{define "data/page"}}{{with .Data}}
+{{if .Restored}}<div class="card-x mb-3" role="status"><strong>Данные восстановлены.</strong> Перед заменой была сохранена копия прежних данных в папке резервных копий.</div>{{end}}
+{{with .Error}}<div class="card-x mb-3" role="alert"><span class="warn fw-6">{{.}}</span></div>{{end}}
+
+{{if .Plan}}{{$p := .Plan}}
+<section class="card-x mb-3" aria-labelledby="plan-h" style="max-width: 640px">
+  <h2 class="card-title mb-2" id="plan-h">Восстановить из копии?</h2>
+  <p>В копии данные пользователя «{{$p.UserName}}»:</p>
+  <ul class="rows mb-3">
+    {{range $.Data.Tables}}{{$n := index $p.Counts .Key}}{{if $n}}<li class="row-i"><span class="grow">{{.Name}}</span><span class="v">{{int $n}}</span></li>{{end}}{{end}}
+  </ul>
+  <p class="warn fw-6">Текущие данные будут заменены.</p>
+  <p class="small-text muted">Перед заменой приложение автоматически сохранит копию текущей базы в папку резервных копий.</p>
+  <form method="post" action="/data/restore/confirm" data-validate>
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="token" value="{{$p.Token}}">
+    <label class="check"><input type="checkbox" name="agree" value="1" data-need="подтвердите замену"> Понимаю, что текущие данные будут заменены</label>
+    <div class="form-foot">
+      <button type="submit" class="btn btn-danger" data-save disabled>Заменить данные</button>
+      <span class="hint" data-hint></span>
+    </div>
+  </form>
+  <form method="post" action="/data/restore/cancel" class="mt-2">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="token" value="{{$p.Token}}">
+    <button type="submit" class="btn btn-outline-primary">Отмена</button>
+  </form>
+</section>
+{{end}}
+
+<div class="grid3 align-items-stretch">
+  <section class="card-x" aria-labelledby="d-export">
+    <h2 class="card-title mb-2" id="d-export">Скачать все данные</h2>
+    <p class="small-text muted">ZIP-архив: таблица CSV на каждый раздел и полный снимок в JSON. Только ваши данные.</p>
+    <a class="btn btn-primary" href="/data/export.zip" download>Скачать все данные</a>
+  </section>
+  <section class="card-x" aria-labelledby="d-backup">
+    <h2 class="card-title mb-2" id="d-backup">Резервная копия</h2>
+    <p class="small-text muted">Файл базы SQLite с вашими данными, без пароля. Из него можно восстановиться на этом или другом компьютере.</p>
+    <a class="btn btn-primary" href="/data/backup.db" download>Скачать резервную копию</a>
+  </section>
+  <section class="card-x" aria-labelledby="d-restore">
+    <h2 class="card-title mb-2" id="d-restore">Восстановить из копии</h2>
+    <p class="small-text muted">Загрузите файл резервной копии. Сначала покажем, что в нём, и попросим подтвердить.</p>
+    <form method="post" action="/data/restore" enctype="multipart/form-data" data-validate>
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <label class="visually-hidden" for="r-file">Файл резервной копии</label>
+      <input class="form-control mb-2" id="r-file" type="file" name="file" accept=".db,.sqlite,application/vnd.sqlite3" data-need="выберите файл">
+      <div class="form-foot mt-0"><button type="submit" class="btn btn-outline-primary" data-save disabled>Загрузить копию</button><span class="hint" data-hint></span></div>
+    </form>
+  </section>
+</div>
+<p class="small-text muted mt-3">Кроме этого, раз в сутки при запуске приложение само сохраняет копию всей базы в папку data/backups и хранит последние 7.</p>
+{{end}}{{end}}

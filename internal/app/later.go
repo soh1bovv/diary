@@ -2,13 +2,36 @@ package app
 
 import (
 	"context"
-	"errors"
+	"log"
+	"time"
 )
 
-// Seed заполняет базу демо-данными. Реализуется на этапе 7.
-func Seed(ctx context.Context, a *App) error {
-	return errors.New("демо-данные появятся на этапе 7")
+// StartAutoBackup делает копию базы раз в сутки (при запуске и далее раз в час проверяет,
+// есть ли сегодняшняя копия) и хранит последние 7. Возвращает функцию остановки.
+func (a *App) StartAutoBackup() (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	run := func() {
+		made, err := a.Export.Daily(ctx, a.Server.Now(), 7)
+		if err != nil {
+			log.Printf("автобэкап: %v", err)
+			return
+		}
+		if made {
+			log.Printf("автобэкап сохранён в %s", a.Export.BackupDir)
+		}
+	}
+	run()
+	go func() {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				run()
+			}
+		}
+	}()
+	return cancel
 }
-
-// StartAutoBackup запускает ежедневный автобэкап. Реализуется на этапе 7.
-func (a *App) StartAutoBackup() (stop func()) { return func() {} }

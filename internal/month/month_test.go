@@ -61,8 +61,8 @@ func TestFeed(t *testing.T) {
 		Steps:    []health.DayValue{{Day: "2026-11-24", Value: 6840}},
 		Weights:  []health.DayValue{{Day: "2026-11-22", Value: 76400}},
 		// 2026-11-19T20:30Z — в Душанбе уже 20 ноября.
-		Contacts: []*contacts.Contact{{Name: "Матвей", Description: "Адвокат", CreatedAt: "2026-11-19T20:30:00Z"}},
-		Debts:    []finance.Debt{{ContactName: "Рустам", Direction: finance.IOwe, Amount: 30000, Currency: money.TJS, BorrowedOn: "2026-11-20"}},
+		Contacts:   []*contacts.Contact{{Name: "Матвей", Description: "Адвокат", CreatedAt: "2026-11-19T20:30:00Z"}},
+		Debts:      []finance.Debt{{ContactName: "Рустам", Direction: finance.IOwe, Amount: 30000, Currency: money.TJS, BorrowedOn: "2026-11-20"}},
 		Repayments: []finance.RepaymentEvent{{PaidOn: "2026-11-21", Amount: 20000, Currency: money.TJS, Direction: finance.TheyOweMe, ContactName: "Миша"}},
 	}
 	evs := BuildFeed(in)

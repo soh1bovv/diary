@@ -11,6 +11,7 @@ import (
 	"diary/internal/auth"
 	"diary/internal/contacts"
 	"diary/internal/db"
+	"diary/internal/export"
 	"diary/internal/finance"
 	"diary/internal/health"
 	"diary/internal/month"
@@ -39,6 +40,7 @@ type App struct {
 	Health    *health.Service
 	HealthH   *health.Handlers
 	Today     *today.Service
+	Export    *export.Service
 }
 
 // DBPath — путь к файлу базы.
@@ -91,19 +93,7 @@ func New(d *sql.DB, loc *time.Location, dataDir string) (*App, error) {
 	a.Today = &today.Service{Store: &today.Store{DB: d}, Finance: a.Finance, Health: a.Health}
 	today.Register(srv, a.Today, a.Contacts)
 	month.Register(srv, a.Today, a.Contacts)
-	registerStubs(srv)
+	a.Export = &export.Service{DB: d, BackupDir: filepath.Join(dataDir, "backups"), TmpDir: filepath.Join(dataDir, "tmp")}
+	export.Register(srv, a.Export)
 	return a, nil
-}
-
-// registerStubs — заглушки разделов, которые ещё не реализованы.
-func registerStubs(s *web.Server) {
-	stubs := []struct{ path, title, active, sub string }{
-		{"/data", "Данные", "", ""},
-	}
-	for _, st := range stubs {
-		st := st
-		s.Handle("GET "+st.path, func(c *web.Ctx) error {
-			return c.Page("stub", web.View{Title: st.title, Active: st.active, Sub: st.sub})
-		})
-	}
 }
