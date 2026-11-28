@@ -94,7 +94,7 @@ func BuildFeed(in FeedInput) []Event {
 		}
 		text := "Новый контакт: " + c.Name
 		if c.HasNote() {
-			l, _, _ := strings.Cut(c.Description, ",")
+			l, _, _ := strings.Cut(c.Summary(), ",")
 			text += ", " + lowerFirst(strings.TrimSpace(l))
 		}
 		lt := created.In(in.Loc)

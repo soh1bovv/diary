@@ -267,3 +267,14 @@ textarea.form-control { height: auto; min-height: 88px; }
 /* Плитки «Итогов месяца» */
 .tile { padding: 16px; }
 .tile-v { font-size: 22px; font-weight: 600; line-height: 1.3; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+
+/* «Финансы» в боковом меню — раскрывающийся пункт */
+.side .side-toggle { display: flex; align-items: center; gap: 12px; width: 100%; color: var(--c-side-text); padding: 0 12px; min-height: 44px; border-radius: var(--btn-radius); font-size: 15px; font-weight: 500; background: none; border: 0; text-align: left; }
+.side .side-toggle:hover { background: rgba(255,255,255,.07); color: #fff; }
+.side .side-toggle.on { background: var(--c-primary); color: #fff; font-weight: 600; }
+.side .side-toggle .caret { transition: transform .15s; }
+.side .side-toggle[aria-expanded="true"] .caret { transform: rotate(180deg); }
+
+/* Полоса загрузки при переходах без перезагрузки */
+.nav-progress { position: fixed; left: 0; top: 0; height: 3px; width: 0; background: var(--c-primary); z-index: 2000; opacity: 0; transition: width .3s ease, opacity .2s; }
+body.navigating .nav-progress { opacity: 1; width: 70%; transition: width 2s cubic-bezier(.1,.7,.3,1), opacity .1s; }

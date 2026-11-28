@@ -5,16 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf" content="{{.CSRF}}">
 <title>{{.Title}} · Дневник жизни</title>
-<link rel="stylesheet" href="/static/vendor/bootstrap.min.css">
-<link rel="stylesheet" href="/static/tokens.css">
-<link rel="stylesheet" href="/static/app.css">
-<script src="/static/app.js" defer></script>
-<script src="/static/charts.js" defer></script>
+<link rel="stylesheet" href="{{asset "vendor/bootstrap.min.css"}}">
+<link rel="stylesheet" href="{{asset "tokens.css"}}">
+<link rel="stylesheet" href="{{asset "app.css"}}">
+<script src="{{asset "app.js"}}" defer></script>
+<script src="{{asset "charts.js"}}" defer></script>
 </head>
 <body{{if .Bare}} class="bare"{{end}}>
 {{- if .Bare}}
 <main id="main" class="auth-main">{{embed .Page .}}</main>
 {{- else}}
+<div class="nav-progress" aria-hidden="true"></div>
 <a class="skip" href="#main">Перейти к содержимому</a>
 <div class="app">
   {{template "sidebar" .}}
@@ -53,12 +54,10 @@
   <ul>
     <li><a href="/today"{{if eq .Active "today"}} class="on" aria-current="page"{{end}}>{{icon "sun"}}Сегодня</a></li>
     <li>
-      <a href="/finance/expenses"{{if eq .Active "finance"}} class="on"{{end}} aria-expanded="{{if eq .Active "finance"}}true{{else}}false{{end}}">{{icon "wallet"}}Финансы<span class="caret" aria-hidden="true">{{if eq .Active "finance"}}▴{{else}}▾{{end}}</span></a>
-      {{- if eq .Active "finance"}}
-      <ul class="subnav">
+      <button type="button" class="side-toggle{{if eq .Active "finance"}} on{{end}}" data-fin-toggle aria-controls="fin-sub" aria-expanded="{{if eq .Active "finance"}}true{{else}}false{{end}}">{{icon "wallet"}}Финансы<span class="caret" aria-hidden="true">▾</span></button>
+      <ul class="subnav" id="fin-sub"{{if ne .Active "finance"}} hidden{{end}}>
         {{template "finlinks" .}}
       </ul>
-      {{- end}}
     </li>
     <li><a href="/health"{{if eq .Active "health"}} class="on" aria-current="page"{{end}}>{{icon "heart"}}Здоровье</a></li>
     <li><a href="/contacts"{{if eq .Active "contacts"}} class="on" aria-current="page"{{end}}>{{icon "users"}}Контакты</a></li>

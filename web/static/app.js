@@ -8,6 +8,8 @@
 
   // ---------- Запросы ----------
   async function post(url, body) {
+    // После изменений заранее загруженные страницы устарели.
+    prefetched.clear();
     // Обычные формы отправляем как urlencoded; multipart — только если есть файлы.
     if (body instanceof FormData && !Array.from(body.values()).some((v) => v instanceof File)) {
       body = new URLSearchParams(body);
@@ -48,6 +50,73 @@
     }
   }
 
+  // ---------- Переходы без перезагрузки ----------
+  // Ссылки внутри приложения загружаются через fetch: подменяются меню, основная часть и нижняя панель,
+  // адрес меняется через history. Если ответ не похож на страницу приложения — обычный переход.
+  const prefetched = new Map(); // url → { at, promise }
+  function fetchPage(url) {
+    const hit = prefetched.get(url);
+    prefetched.delete(url);
+    if (hit && Date.now() - hit.at < 10000) return hit.promise;
+    return fetch(url, { credentials: "same-origin" });
+  }
+  function prefetch(url) {
+    if (prefetched.has(url)) return;
+    const p = fetch(url, { credentials: "same-origin" });
+    p.catch(() => prefetched.delete(url));
+    prefetched.set(url, { at: Date.now(), promise: p });
+  }
+
+  let navSeq = 0;
+  async function navigate(url, push) {
+    if (push === undefined) push = true;
+    const seq = ++navSeq;
+    document.body.classList.add("navigating");
+    try {
+      const res = await fetchPage(url);
+      if (seq !== navSeq) return;
+      const ct = res.headers.get("content-type") || "";
+      if (!ct.includes("text/html")) { location.href = url; return; }
+      const html = await res.text();
+      if (seq !== navSeq) return;
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const parts = [".side", "#main", ".bottombar"];
+      // Вход, ошибки и прочие страницы другого вида — обычная загрузка.
+      if (parts.some((s) => !doc.querySelector(s) || !$(s))) { location.href = res.url || url; return; }
+      closeDialog();
+      parts.forEach((s) => $(s).replaceWith(document.adoptNode(doc.querySelector(s))));
+      document.title = doc.title;
+      const meta = doc.querySelector('meta[name="csrf"]');
+      if (meta) $('meta[name="csrf"]').content = meta.content;
+      const final = new URL(res.url || url, location.href);
+      const target = final.pathname + final.search;
+      if (push) { history.pushState({}, "", target); window.scrollTo(0, 0); }
+      else if (target !== location.pathname + location.search) history.replaceState({}, "", target);
+      init(document);
+      $("#main").focus({ preventScroll: true });
+      const saved = sessionStorage.getItem("diary-toast");
+      if (saved) {
+        sessionStorage.removeItem("diary-toast");
+        try { const t = JSON.parse(saved); toast(t.text, t.undo); } catch (e) { /* пусто */ }
+      }
+    } catch (e) {
+      location.href = url;
+    } finally {
+      if (seq === navSeq) document.body.classList.remove("navigating");
+    }
+  }
+
+  // Можно ли открыть ссылку без перезагрузки: своя, обычный клик, не файл и не якорь.
+  function navURL(a, e) {
+    if (!a || (e && (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey))) return null;
+    if ((a.target && a.target !== "_self") || a.hasAttribute("download") || a.hasAttribute("data-reload")) return null;
+    const href = a.getAttribute("href") || "";
+    if (!href || href.startsWith("#")) return null;
+    const u = new URL(a.href, location.href);
+    if (u.origin !== location.origin || u.pathname.startsWith("/static/")) return null;
+    return u.pathname + u.search;
+  }
+
   // Обрабатывает ответ сервера на POST.
   async function handle(data, form) {
     if (!data.ok) {
@@ -61,7 +130,7 @@
     else closeDialog();
     if (data.redirect) {
       if (data.toast) sessionStorage.setItem("diary-toast", JSON.stringify({ text: data.toast, undo: data.undo || "" }));
-      location.href = data.redirect;
+      await navigate(data.redirect);
       return;
     }
     await refresh();
@@ -263,8 +332,22 @@
     // Закрыть открытые меню <details> при клике вне.
     $$("details.menu-wrap[open], details.usermenu[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; });
 
+    // «Финансы» в боковом меню раскрывают и сворачивают подменю.
+    const fin = e.target.closest("[data-fin-toggle]");
+    if (fin) {
+      const open = fin.getAttribute("aria-expanded") !== "true";
+      fin.setAttribute("aria-expanded", open ? "true" : "false");
+      const sub = document.getElementById(fin.getAttribute("aria-controls"));
+      if (sub) sub.hidden = !open;
+      return;
+    }
+
     const t = e.target.closest("[data-dialog],[data-post],[data-close],[data-href],[data-tab],[data-more]");
-    if (!t) return;
+    if (!t) {
+      const link = navURL(e.target.closest("a[href]"), e);
+      if (link) { e.preventDefault(); navigate(link); }
+      return;
+    }
     if (t.matches("[data-close]")) { e.preventDefault(); closeDialog(); return; }
     if (t.matches("[data-dialog]")) {
       e.preventDefault();
@@ -310,17 +393,44 @@
       return;
     }
     if (t.matches("[data-href]")) {
-      // Кликабельная строка таблицы. Ссылки и кнопки внутри работают сами.
-      if (e.target.closest("a,button,input,label")) return;
-      location.href = t.dataset.href;
+      // Кликабельная строка таблицы. Ссылка внутри строки ведёт туда же.
+      const inner = e.target.closest("a[href]");
+      if (inner) {
+        const link = navURL(inner, e);
+        if (link) { e.preventDefault(); navigate(link); }
+        return;
+      }
+      if (e.target.closest("button,input,label")) return;
+      if (e.metaKey || e.ctrlKey) { window.open(t.dataset.href, "_blank"); return; }
+      navigate(t.dataset.href);
     }
+  });
+
+  // Предзагрузка страницы при наведении: к клику она обычно уже готова.
+  let hoverTimer;
+  document.addEventListener("mouseover", (e) => {
+    const a = e.target.closest && e.target.closest("a[href], [data-href]");
+    clearTimeout(hoverTimer);
+    if (!a) return;
+    const url = a.matches("[data-href]") ? a.dataset.href : navURL(a);
+    if (url && url !== location.pathname + location.search) hoverTimer = setTimeout(() => prefetch(url), 70);
+  });
+
+  // Формы с method="get" (поиск) — тоже без перезагрузки.
+  document.addEventListener("submit", (e) => {
+    const f = e.target;
+    if ((f.getAttribute("method") || "get").toLowerCase() !== "get" || f.hasAttribute("data-ajax")) return;
+    e.preventDefault();
+    const u = new URL(f.action || location.href, location.href);
+    u.search = new URLSearchParams(new FormData(f)).toString();
+    navigate(u.pathname + u.search);
   });
 
   document.addEventListener("keydown", (e) => {
     const t = e.target;
     if ((e.key === "Enter" || e.key === " ") && t.matches && t.matches("tr[data-href]")) {
       e.preventDefault();
-      location.href = t.dataset.href;
+      navigate(t.dataset.href);
     }
     if ((e.key === "Enter" || e.key === " ") && t.matches && t.matches("tr[data-dialog]")) {
       e.preventDefault();
@@ -329,7 +439,7 @@
     if (e.key === "Escape") $$("details.menu-wrap[open], details.usermenu[open]").forEach((d) => (d.open = false));
   });
 
-  window.addEventListener("popstate", () => refresh());
+  window.addEventListener("popstate", () => navigate(location.pathname + location.search, false));
 
   document.addEventListener("DOMContentLoaded", () => {
     const d = dlg();
@@ -346,5 +456,5 @@
     }
   });
 
-  window.Diary = { toast, refresh, openDialog, closeDialog, post, handle };
+  window.Diary = { toast, refresh, navigate, openDialog, closeDialog, post, handle };
 })();

@@ -56,7 +56,7 @@
       <div><a href="/contacts/{{.ID}}" class="fs-5 fw-bold text-reset">{{.Name}}</a>{{with .Phone}}<div class="muted">{{.}}</div>{{end}}</div>
     </div>
     {{if .HasNote}}
-    <p>{{.Description}}</p>
+    <p>{{.Summary}}</p>
     <div class="btn-row"><a class="btn btn-primary" href="/contacts/memory">Вспомнить людей</a><a class="btn btn-outline-primary" href="/today?skip={{.ID}}">Пропустить</a></div>
     {{else}}
     <p>Вы добавили этого человека, но ничего о нём не записали</p>

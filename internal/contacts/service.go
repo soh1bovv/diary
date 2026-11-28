@@ -30,7 +30,7 @@ func Filter(all []*Contact, tagID int64, q string) []*Contact {
 		if tagID != 0 && !c.HasTag(tagID) {
 			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(c.Name), q) && !strings.Contains(strings.ToLower(c.Description), q) {
+		if q != "" && !strings.Contains(strings.ToLower(c.Name), q) && !strings.Contains(strings.ToLower(c.Description), q) && !strings.Contains(strings.ToLower(c.Note), q) {
 			continue
 		}
 		out = append(out, c)
@@ -66,8 +66,18 @@ func (c *Contact) TagLine() string {
 	return strings.Join(names, " · ")
 }
 
-// HasNote — что-то записано в «Кто это».
-func (c *Contact) HasNote() bool { return strings.TrimSpace(c.Description) != "" }
+// Summary — короткое описание для списков: первая строка «Кто это», а если там пусто — первая строка «Заметок».
+func (c *Contact) Summary() string {
+	for _, s := range []string{c.Description, c.Note} {
+		if l, _, _ := strings.Cut(strings.TrimSpace(s), "\n"); strings.TrimSpace(l) != "" {
+			return strings.TrimSpace(l)
+		}
+	}
+	return ""
+}
+
+// HasNote — о человеке что-то записано («Кто это» или «Заметки»).
+func (c *Contact) HasNote() bool { return c.Summary() != "" }
 
 // BirthdayText — «14 марта» или пусто.
 func (c *Contact) BirthdayText() string {

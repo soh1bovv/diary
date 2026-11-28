@@ -3,6 +3,8 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"html/template"
 	"io"
@@ -169,8 +171,10 @@ func Funcs() template.FuncMap {
 		"ymd":    func(t time.Time) string { return t.Format("2006-01-02") },
 		"ym":     func(t time.Time) string { return t.Format("2006-01") },
 		"icon": func(name string) template.HTML {
-			return template.HTML(`<svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg#` + template.HTMLEscapeString(name) + `"></use></svg>`)
+			return template.HTML(`<svg class="ic" aria-hidden="true" focusable="false"><use href="/static/icons.svg?v=` + AssetVersion + `#` + template.HTMLEscapeString(name) + `"></use></svg>`)
 		},
+		// asset — ссылка на статический файл с версией для долгого кеша.
+		"asset": func(p string) string { return "/static/" + p + "?v=" + AssetVersion },
 		"initial": func(s string) string {
 			r, _ := utf8.DecodeRuneInString(strings.TrimSpace(s))
 			if r == utf8.RuneError {
@@ -247,6 +251,24 @@ func Funcs() template.FuncMap {
 		},
 	}
 }
+
+// AssetVersion — короткий хеш всей статики; меняется, когда меняется любой файл в web/static.
+var AssetVersion = func() string {
+	h := sha256.New()
+	_ = fs.WalkDir(assets.FS, "static", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(assets.FS, p)
+		if err != nil {
+			return err
+		}
+		h.Write([]byte(p))
+		h.Write(b)
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}()
 
 func sign(v int64) int64 {
 	if v < 0 {

@@ -148,10 +148,18 @@ func (s *Server) fail(c *Ctx, err error) {
 
 func cacheStatic(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "fonts/") || strings.HasPrefix(r.URL.Path, "vendor/") {
-			w.Header().Set("Cache-Control", "public, max-age=604800")
+		// Ссылки в шаблонах содержат ?v=<хеш статики>: такие файлы не меняются, их можно хранить год.
+		// Без версии (шрифты из CSS) — проверка по ETag, повторно файл не скачивается.
+		etag := `"` + AssetVersion + `"`
+		if r.URL.Query().Get("v") == AssetVersion || strings.HasPrefix(r.URL.Path, "fonts/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
 			w.Header().Set("Cache-Control", "no-cache")
+		}
+		w.Header().Set("ETag", etag)
+		if r.Header.Get("If-None-Match") == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
 		}
 		h.ServeHTTP(w, r)
 	})

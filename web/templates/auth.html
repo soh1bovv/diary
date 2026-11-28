@@ -64,7 +64,7 @@
 {{define "error"}}<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · Дневник жизни</title>
-<link rel="stylesheet" href="/static/vendor/bootstrap.min.css"><link rel="stylesheet" href="/static/tokens.css"><link rel="stylesheet" href="/static/app.css"></head>
+<link rel="stylesheet" href="{{asset "vendor/bootstrap.min.css"}}"><link rel="stylesheet" href="{{asset "tokens.css"}}"><link rel="stylesheet" href="{{asset "app.css"}}"></head>
 <body class="bare"><main class="auth-main"><h1>{{.Title}}</h1><p class="muted">{{.Data}}</p><a class="btn btn-primary" href="/today">На главную</a></main></body></html>{{end}}
 
 {{define "stub"}}<div class="card-x">{{template "empty" (dict "Text" "Этот раздел появится на следующих этапах.")}}</div>{{end}}
