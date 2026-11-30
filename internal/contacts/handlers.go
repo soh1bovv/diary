@@ -73,7 +73,7 @@ func (h *Handlers) card(c *web.Ctx) error {
 		return web.ErrNotFound
 	}
 	v := CardView{C: ct}
-	if h.DebtsCard != nil {
+	if h.DebtsCard != nil && !c.Hidden("debts") {
 		if v.Debts, err = h.DebtsCard(c, id); err != nil {
 			return err
 		}

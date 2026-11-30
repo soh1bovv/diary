@@ -55,11 +55,13 @@ type View struct {
 	HasExpected    bool
 
 	NewContacts int
-	TheyOwe     money.Multi
-	IOwe        money.Multi
+	// Разделы, которые пользователь убрал в настройках.
+	HideDebts, HideWorkouts bool
+	TheyOwe                 money.Multi
+	IOwe                    money.Multi
 
 	Feed    []Event
-	Filters any
+	Filters []Filter
 	Limit   int
 }
 
@@ -69,7 +71,7 @@ func (h *Handlers) page(c *web.Ctx) error {
 	m := c.Month()
 	from, to := today.MonthBounds(m)
 	prevM := from.AddDate(0, -1, 0)
-	v := View{Month: from, Nav: web.NewMonthNav("/month", from, c.R.URL.Query()), Filters: Filters, Limit: FeedLimit,
+	v := View{Month: from, Nav: web.NewMonthNav("/month", from, c.R.URL.Query()), Limit: FeedLimit,
 		PrevPrep: ru.MonthPrep(prevM)}
 	if !now.Before(from) && now.Before(to) {
 		v.DataUpTo = now
@@ -102,21 +104,37 @@ func (h *Handlers) page(c *web.Ctx) error {
 	if in.Contacts, err = h.Contacts.CreatedBetween(ctx, uid, from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339)); err != nil {
 		return err
 	}
-	debts, err := fin.Store.Debts(ctx, uid, 0)
-	if err != nil {
-		return err
-	}
 	v.TheyOwe, v.IOwe = money.Multi{}, money.Multi{}
-	g := finance.GroupDebts(debts)
-	v.TheyOwe, v.IOwe = g.TheyOweTotal, g.IOweTotal
-	for _, d := range debts {
-		if d.BorrowedOn >= fs && d.BorrowedOn < ts {
-			in.Debts = append(in.Debts, d)
+	v.HideDebts, v.HideWorkouts = c.Hidden("debts"), c.Hidden("workouts")
+	if !v.HideDebts {
+		debts, err := fin.Store.Debts(ctx, uid, 0)
+		if err != nil {
+			return err
+		}
+		g := finance.GroupDebts(debts)
+		v.TheyOwe, v.IOwe = g.TheyOweTotal, g.IOweTotal
+		for _, d := range debts {
+			if d.BorrowedOn >= fs && d.BorrowedOn < ts {
+				in.Debts = append(in.Debts, d)
+			}
+		}
+		if in.Repayments, err = fin.Store.RepaymentsBetween(ctx, uid, fs, ts); err != nil {
+			return err
 		}
 	}
-	if in.Repayments, err = fin.Store.RepaymentsBetween(ctx, uid, fs, ts); err != nil {
-		return err
+	if !v.HideWorkouts && h.Today.Workouts != nil {
+		if in.Workouts, err = h.Today.Workouts.List(ctx, uid, fs, ts); err != nil {
+			return err
+		}
 	}
+	var filters []Filter
+	for _, f := range Filters {
+		if (f.Kind == KindDebts && v.HideDebts) || (f.Kind == KindWorkouts && v.HideWorkouts) {
+			continue
+		}
+		filters = append(filters, f)
+	}
+	v.Filters = filters
 	v.Feed = BuildFeed(in)
 	v.NewContacts = len(in.Contacts)
 	v.Empty = v.Cur.Empty() && len(v.Feed) == 0

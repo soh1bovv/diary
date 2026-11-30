@@ -114,7 +114,11 @@ func (h *Handlers) income(c *web.Ctx) error {
 		return err
 	}
 	v.DepositsTotal = DepositsTotal(v.Deposits)
-	return c.Page("finance/income", web.View{Title: "Доходы", Subtitle: "Заработок за месяц и ваши депозиты", Active: "finance", Sub: "income", Data: v})
+	sub := "Заработок за месяц и ваши депозиты"
+	if c.Hidden("deposits") {
+		sub = "Заработок за месяц"
+	}
+	return c.Page("finance/income", web.View{Title: "Доходы", Subtitle: sub, Active: "finance", Sub: "income", Data: v})
 }
 
 // DepositFormView — форма депозита.

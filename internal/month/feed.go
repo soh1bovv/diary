@@ -10,6 +10,7 @@ import (
 	"diary/internal/health"
 	"diary/internal/money"
 	"diary/internal/ru"
+	"diary/internal/workouts"
 )
 
 // Виды событий для фильтр-чипов.
@@ -18,10 +19,14 @@ const (
 	KindFood     = "food"     // еда и вес
 	KindContacts = "contacts" // новые контакты
 	KindDebts    = "debts"    // долги и возвраты
+	KindWorkouts = "workouts" // тренировки
 )
 
-// Filters — фильтр-чипы ленты в порядке макета.
-var Filters = []struct{ Kind, Name string }{{"", "Все"}, {KindSpend, "Траты"}, {KindFood, "Еда"}, {KindContacts, "Контакты"}, {KindDebts, "Долги"}}
+// Filter — фильтр-чип ленты.
+type Filter struct{ Kind, Name string }
+
+// Filters — фильтр-чипы ленты в порядке макета (плюс «Тренировки»).
+var Filters = []Filter{{"", "Все"}, {KindSpend, "Траты"}, {KindFood, "Еда"}, {KindWorkouts, "Тренировки"}, {KindContacts, "Контакты"}, {KindDebts, "Долги"}}
 
 // Event — запись ленты месяца.
 type Event struct {
@@ -46,6 +51,7 @@ type FeedInput struct {
 	Contacts   []*contacts.Contact
 	Debts      []finance.Debt // взятые/данные в этом месяце
 	Repayments []finance.RepaymentEvent
+	Workouts   []*workouts.Workout
 }
 
 func lowerFirst(s string) string {
@@ -122,6 +128,9 @@ func BuildFeed(in FeedInput) []Event {
 			e.Text = r.ContactName + ": вы вернули " + money.Format(r.Amount, r.Currency)
 		}
 		out = append(out, e)
+	}
+	for _, w := range in.Workouts {
+		out = append(out, Event{Day: day(w.DoneOn), Kind: KindWorkouts, Label: "Тренировки", Text: "Тренировка: " + w.Name() + " · " + w.Summary(), order: 2})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if !out[i].Day.Equal(out[j].Day) {

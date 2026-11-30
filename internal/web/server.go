@@ -14,6 +14,7 @@ import (
 	assets "diary/web"
 
 	"diary/internal/auth"
+	"diary/internal/prefs"
 )
 
 // Server собирает общие зависимости обработчиков всех модулей.
@@ -24,6 +25,8 @@ type Server struct {
 	DataDir string
 	// NowFunc можно подменить в тестах.
 	NowFunc func() time.Time
+	// Prefs — настройки пользователя (скрытые разделы).
+	Prefs *prefs.Store
 
 	mux   *http.ServeMux
 	views *Renderer
@@ -46,11 +49,12 @@ func New(d *sql.DB, a *auth.Service, loc *time.Location, dataDir string) (*Serve
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{DB: d, Auth: a, Loc: loc, DataDir: dataDir, NowFunc: time.Now, mux: http.NewServeMux(), views: r, bigBody: map[string]int64{}}
+	s := &Server{DB: d, Auth: a, Loc: loc, DataDir: dataDir, NowFunc: time.Now, mux: http.NewServeMux(), views: r, bigBody: map[string]int64{}, Prefs: &prefs.Store{DB: d}}
 	static, _ := fs.Sub(assets.FS, "static")
 	fileServer := http.FileServer(http.FS(static))
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(fileServer)))
 	s.registerAuth()
+	s.registerSettings()
 	return s, nil
 }
 

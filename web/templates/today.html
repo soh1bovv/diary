@@ -79,6 +79,7 @@
       {{if .HasDeficit}}<div><dt>{{if ge .Deficit 0}}Едите меньше, чем тратите{{else}}Едите больше, чем тратите{{end}}</dt><dd>на {{int (abs .Deficit)}} ккал в день</dd></div>{{end}}
       {{if .HasWeight}}<div><dt>Вес за месяц</dt><dd>{{signkg .Weight.Delta}} кг</dd></div>{{end}}
       {{if .HasMood}}<div><dt>Среднее самочувствие</dt><dd>{{dec1 .Mood}} из 5</dd></div>{{end}}
+      {{if and .HasTraining (not $.Hidden.workouts)}}<div><dt>Тренировок</dt><dd>{{.Training.Count}}{{with .Training.TimeText}} · {{.}}{{end}}</dd></div>{{end}}
     </dl>
     {{end}}
   </section>

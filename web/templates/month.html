@@ -53,10 +53,12 @@
 
 <section class="card-x mb-3 d-flex flex-wrap gap-3 align-items-center" aria-label="Связанные разделы">
   <a href="/contacts" class="text-body">Новых контактов: <strong>{{.NewContacts}}</strong></a>
-  <span class="muted" aria-hidden="true">·</span>
+  {{if not .HideWorkouts}}<span class="muted" aria-hidden="true">·</span>
+  <a href="/workouts?month={{ym .Month}}" class="text-body">Тренировок: <strong>{{.Cur.Training.Count}}</strong></a>{{end}}
+  {{if not .HideDebts}}<span class="muted" aria-hidden="true">·</span>
   <a href="/finance/debts" class="text-body">Мне должны: <strong>{{multi .TheyOwe}}</strong></a>
   <span class="muted" aria-hidden="true">·</span>
-  <a href="/finance/debts" class="text-body">Я должен: <strong>{{multi .IOwe}}</strong></a>
+  <a href="/finance/debts" class="text-body">Я должен: <strong>{{multi .IOwe}}</strong></a>{{end}}
 </section>
 
 <section class="card-x" aria-labelledby="m-feed" data-feed data-limit="{{.Limit}}">

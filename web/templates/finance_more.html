@@ -19,6 +19,7 @@
   {{template "empty" (dict "Text" "В этом месяце данных нет")}}
   {{end}}
 </section>
+{{if not $.Hidden.deposits}}
 <section class="card-x" aria-labelledby="dep-h">
   <div class="card-head">
     <div class="ahead"><div class="ahead-l" id="dep-h">Всего на депозитах</div><div class="ahead-v">{{multi .DepositsTotal}}</div></div>
@@ -38,6 +39,7 @@
   {{template "empty" (dict "Text" "Депозитов пока нет.")}}
   {{end}}
 </section>
+{{end}}
 {{end}}{{end}}
 
 {{define "finance/deposit"}}{{with .Data}}{{$d := .D}}

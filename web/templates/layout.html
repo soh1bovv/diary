@@ -60,6 +60,7 @@
       </ul>
     </li>
     <li><a href="/health"{{if eq .Active "health"}} class="on" aria-current="page"{{end}}>{{icon "heart"}}Здоровье</a></li>
+    {{if not .Hidden.workouts}}<li><a href="/workouts"{{if eq .Active "workouts"}} class="on" aria-current="page"{{end}}>{{icon "dumbbell"}}Тренировки</a></li>{{end}}
     <li><a href="/contacts"{{if eq .Active "contacts"}} class="on" aria-current="page"{{end}}>{{icon "users"}}Контакты</a></li>
     <li><a href="/month"{{if eq .Active "month"}} class="on" aria-current="page"{{end}}>{{icon "calendar-days"}}Итоги месяца</a></li>
   </ul>
@@ -70,23 +71,22 @@
   <li><a href="/finance/expenses"{{if eq .Sub "expenses"}} class="on" aria-current="page"{{end}}>Расходы</a></li>
   <li><a href="/finance/income"{{if eq .Sub "income"}} class="on" aria-current="page"{{end}}>Доходы</a></li>
   <li><a href="/finance/subscriptions"{{if eq .Sub "subscriptions"}} class="on" aria-current="page"{{end}}>Подписки</a></li>
-  <li><a href="/finance/loans"{{if eq .Sub "loans"}} class="on" aria-current="page"{{end}}>Кредиты</a></li>
-  <li><a href="/finance/debts"{{if eq .Sub "debts"}} class="on" aria-current="page"{{end}}>Долги</a></li>
+  {{if or (not .Hidden.loans) (eq .Sub "loans")}}<li><a href="/finance/loans"{{if eq .Sub "loans"}} class="on" aria-current="page"{{end}}>Кредиты</a></li>{{end}}
+  {{if or (not .Hidden.debts) (eq .Sub "debts")}}<li><a href="/finance/debts"{{if eq .Sub "debts"}} class="on" aria-current="page"{{end}}>Долги</a></li>{{end}}
 {{end}}
 
 {{define "mobilesub"}}{{if eq .Active "finance"}}<nav class="msub" aria-label="Финансы">
   <a href="/finance/expenses"{{if eq .Sub "expenses"}} class="on" aria-current="page"{{end}}>Расходы</a>
   <a href="/finance/income"{{if eq .Sub "income"}} class="on" aria-current="page"{{end}}>Доходы</a>
   <a href="/finance/subscriptions"{{if eq .Sub "subscriptions"}} class="on" aria-current="page"{{end}}>Подписки</a>
-  <a href="/finance/loans"{{if eq .Sub "loans"}} class="on" aria-current="page"{{end}}>Кредиты</a>
-  <a href="/finance/debts"{{if eq .Sub "debts"}} class="on" aria-current="page"{{end}}>Долги</a>
+  {{if or (not .Hidden.loans) (eq .Sub "loans")}}<a href="/finance/loans"{{if eq .Sub "loans"}} class="on" aria-current="page"{{end}}>Кредиты</a>{{end}}
+  {{if or (not .Hidden.debts) (eq .Sub "debts")}}<a href="/finance/debts"{{if eq .Sub "debts"}} class="on" aria-current="page"{{end}}>Долги</a>{{end}}
 </nav>{{end}}{{end}}
 
 {{define "usermenu"}}{{with .User}}<details class="usermenu">
   <summary aria-label="Меню пользователя {{.Name}}">{{icon "users"}}<span>{{.Name}}</span></summary>
   <div class="menu">
-    <a href="/finance/settings">{{icon "wallet"}}Категории и счета</a>
-    <a href="/account">{{icon "users"}}Пароль и вход</a>
+    <a href="/settings">{{icon "settings"}}Настройки</a>
     <a href="/data">{{icon "database"}}Данные</a>
     <a href="/users/new">{{icon "users"}}Новый пользователь</a>
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit">{{icon "log-out"}}Выйти</button></form>
@@ -97,6 +97,7 @@
   <a href="/today"{{if eq .Active "today"}} class="on" aria-current="page"{{end}}>{{icon "sun"}}<span>Сегодня</span></a>
   <a href="/finance/expenses"{{if eq .Active "finance"}} class="on" aria-current="page"{{end}}>{{icon "wallet"}}<span>Финансы</span></a>
   <a href="/health"{{if eq .Active "health"}} class="on" aria-current="page"{{end}}>{{icon "heart"}}<span>Здоровье</span></a>
+  {{if not .Hidden.workouts}}<a href="/workouts"{{if eq .Active "workouts"}} class="on" aria-current="page"{{end}}>{{icon "dumbbell"}}<span>Спорт</span></a>{{end}}
   <a href="/contacts"{{if eq .Active "contacts"}} class="on" aria-current="page"{{end}}>{{icon "users"}}<span>Контакты</span></a>
   <a href="/month"{{if eq .Active "month"}} class="on" aria-current="page"{{end}}>{{icon "calendar-days"}}<span>Итоги</span></a>
 </nav>{{end}}
@@ -107,7 +108,8 @@
     <button type="button" role="menuitem" data-dialog="/finance/expenses/new">Трата</button>
     <button type="button" role="menuitem" data-dialog="/health/food/new">Еда</button>
     <button type="button" role="menuitem" data-dialog="/health/measure">Вес или шаги</button>
+    {{if not .Hidden.workouts}}<button type="button" role="menuitem" data-dialog="/workouts/new">Тренировка</button>{{end}}
     <button type="button" role="menuitem" data-dialog="/contacts/new">Контакт</button>
-    <button type="button" role="menuitem" data-dialog="/finance/debts/new">Долг</button>
+    {{if not .Hidden.debts}}<button type="button" role="menuitem" data-dialog="/finance/debts/new">Долг</button>{{end}}
   </div>
 </details>{{end}}

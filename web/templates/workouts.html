@@ -1,0 +1,200 @@
+{{define "workouts/list"}}{{with .Data}}{{$loc := .Loc}}
+<div class="toolbar">
+  {{template "monthnav" .Nav}}
+  <button type="button" class="btn btn-primary" data-dialog="/workouts/new">Добавить тренировку</button>
+</div>
+{{if not .Workouts}}
+<div class="card-x mb-3">{{template "empty" (dict "Text" "В этом месяце данных нет" "Action" "Добавить тренировку" "Dialog" "/workouts/new")}}</div>
+{{else}}
+<div class="grid4 mb-3">
+  <section class="card-x tile" aria-label="Тренировок"><div class="small-text muted">Тренировок</div><div class="tile-v">{{.Stats.Count}}</div><div class="small-text muted">{{.Stats.Days}} {{plural .Stats.Days "день" "дня" "дней"}} с тренировками</div></section>
+  <section class="card-x tile" aria-label="Время"><div class="small-text muted">Время</div><div class="tile-v">{{or .Stats.TimeText "—"}}</div><div class="small-text muted">за месяц</div></section>
+  <section class="card-x tile" aria-label="Поднято"><div class="small-text muted">Поднято</div><div class="tile-v">{{.Stats.VolumeText}}</div><div class="small-text muted">повторы × вес</div></section>
+  <section class="card-x tile" aria-label="Кардио"><div class="small-text muted">Кардио</div><div class="tile-v">{{.Stats.KmText}} км</div><div class="small-text muted">дистанция</div></section>
+</div>
+<section class="card-x mb-3" aria-labelledby="wl-h">
+  <h2 class="card-title mb-2" id="wl-h">Тренировки за {{monthl .Month}}</h2>
+  <ul class="rows">
+    {{range .Workouts}}
+    <li><a class="row-i" href="/workouts/{{.ID}}">
+      <span class="muted nowrap" style="min-width: 64px">{{dshort (.Date $loc)}}</span>
+      <span class="grow"><span class="t d-block">{{.Name}}</span><span class="s d-block">{{.Summary}}</span></span>
+      {{icon "chevron-right"}}
+    </a></li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+{{if .Exercises}}
+<section class="card-x" aria-labelledby="ex-h">
+  <h2 class="card-title mb-2" id="ex-h">Прогресс по упражнениям</h2>
+  <ul class="rows">
+    {{range .Exercises}}
+    <li><a class="row-i" href="/exercises/{{.ID}}">
+      <span class="grow"><span class="t d-block">{{.Name}}</span><span class="s d-block">Последний раз {{dlong (.Last.Date $loc)}}: {{.Last.Best.Label}} · тренировок: {{.Sessions}}</span></span>
+      <span class="text-end"><span class="v d-block">{{.MaxText}}</span><span class="s d-block">рекорд</span></span>
+      {{icon "chevron-right"}}
+    </a></li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+{{end}}{{end}}
+
+{{define "workouts/page"}}{{with .Data}}{{$w := .W}}
+<div class="toolbar">
+  <span class="muted">{{dlong ($w.Date .Loc)}}{{with $w.Summary}} · {{.}}{{end}}</span>
+  <div class="btn-row">
+    <button type="button" class="btn btn-primary" data-dialog="/workouts/{{$w.ID}}/sets/new">Добавить упражнение</button>
+    <button type="button" class="btn btn-outline-primary" data-dialog="/workouts/{{$w.ID}}/cardio/new">Добавить кардио</button>
+    <details class="menu-wrap">
+      <summary class="btn btn-outline-primary btn-sq" aria-label="Действия с тренировкой">{{icon "ellipsis"}}</summary>
+      <div class="dropdown-x" role="menu">
+        <button type="button" role="menuitem" data-dialog="/workouts/{{$w.ID}}/edit">Изменить</button>
+        <button type="button" role="menuitem" data-post="/workouts/{{$w.ID}}/delete" data-confirm="Удалить тренировку?" data-confirm-text="Вместе с ней скроются её подходы и кардио. Сразу после удаления можно нажать «Отменить».">Удалить</button>
+      </div>
+    </details>
+  </div>
+</div>
+{{with $w.Note}}<div class="card-x mb-3"><div class="small-text muted mb-1">Заметка</div><div style="white-space: pre-line">{{.}}</div></div>{{end}}
+{{if not (or $w.Sets $w.Cardio)}}
+<div class="card-x">{{template "empty" (dict "Text" "Добавьте упражнения с подходами или кардио." "Action" "Добавить упражнение" "Dialog" (printf "/workouts/%d/sets/new" $w.ID))}}</div>
+{{end}}
+{{range $w.Groups}}
+<section class="card-x mb-3" aria-label="{{.Name}}">
+  <div class="card-head mb-1">
+    <a class="card-title" href="/exercises/{{.ExerciseID}}">{{.Name}} {{icon "chevron-right"}}</a>
+    <button type="button" class="btn btn-outline-primary" data-dialog="/workouts/{{$w.ID}}/sets/new?exercise={{.ExerciseID}}">Ещё подходы</button>
+  </div>
+  <ul class="rows">
+    {{range $i, $s := .Sets}}
+    <li class="row-i">
+      <span class="muted" style="min-width: 84px">Подход {{add $i 1}}</span>
+      <span class="grow t num">{{$s.Label}}</span>
+      <button type="button" class="btn btn-icon trash" data-post="/workout-sets/{{$s.ID}}/delete" data-confirm="Удалить подход?" data-confirm-text="Сразу после удаления можно нажать «Отменить»." aria-label="Удалить подход {{add $i 1}}">{{icon "trash-2"}}</button>
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+{{if $w.Cardio}}
+<section class="card-x" aria-labelledby="cardio-h">
+  <h2 class="card-title mb-1" id="cardio-h">Кардио</h2>
+  <ul class="rows">
+    {{range $w.Cardio}}
+    <li class="row-i">
+      <span class="grow"><span class="t d-block">{{.Kind}}</span><span class="s d-block">{{with .TimeText}}{{.}}{{end}}{{if and .TimeText .DistanceM}} · {{end}}{{if .DistanceM}}{{.KmText}} км{{end}}{{if .Kcal}} · {{int .Kcal}} ккал{{end}}</span></span>
+      <button type="button" class="btn btn-icon trash" data-post="/workout-cardio/{{.ID}}/delete" data-confirm="Удалить «{{.Kind}}»?" data-confirm-text="Сразу после удаления можно нажать «Отменить»." aria-label="Удалить: {{.Kind}}">{{icon "trash-2"}}</button>
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+{{end}}{{end}}
+
+{{define "workouts/form"}}{{$w := .Data}}
+{{template "dlghead" (or (and $w "Изменить тренировку") "Новая тренировка")}}
+<form method="post" action="{{if $w}}/workouts/{{$w.ID}}{{else}}/workouts{{end}}" data-ajax>
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <div class="field">
+    <label class="form-label" for="w-title">Название <span class="fw-normal">— необязательно, например «Грудь и спина»</span></label>
+    <input class="form-control" id="w-title" name="title" maxlength="100" autocomplete="off" value="{{with $w}}{{.Title}}{{end}}">
+  </div>
+  <div class="field-row">
+    <div class="field"><label class="form-label" for="w-date">Дата <span class="fw-normal">— пусто: сегодня</span></label>
+      <input class="form-control" id="w-date" name="date" type="date" value="{{with $w}}{{.DoneOn}}{{end}}"></div>
+    <div class="field"><label class="form-label" for="w-dur">Длительность, мин</label>
+      <input class="form-control num" id="w-dur" name="duration" inputmode="numeric" autocomplete="off" value="{{with $w}}{{if .DurationMin}}{{.DurationMin}}{{end}}{{end}}"></div>
+  </div>
+  <div class="field">
+    <label class="form-label" for="w-note">Заметка</label>
+    <textarea class="form-control" id="w-note" name="note" rows="2">{{with $w}}{{.Note}}{{end}}</textarea>
+  </div>
+  <div class="form-error" data-error role="alert" hidden></div>
+  <div class="form-foot"><button type="submit" class="btn btn-primary">{{if $w}}Сохранить{{else}}Создать и добавить упражнения{{end}}</button></div>
+</form>
+{{end}}
+
+{{define "workouts/setsform"}}{{with .Data}}
+{{template "dlghead" "Добавить упражнение"}}
+<form method="post" action="/workouts/{{.W.ID}}/sets" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <div class="field">
+    <label class="form-label" for="s-ex">Упражнение</label>
+    <select class="form-select" id="s-ex" name="exercise" data-other="s-ex-new-wrap" data-need="выберите упражнение">
+      <option value="">Выберите упражнение</option>
+      {{range .Exercises}}<option value="{{.ID}}"{{if eq .ID $.Data.Preset}} selected{{end}}>{{.Name}}</option>{{end}}
+      <option value="other">Новое упражнение…</option>
+    </select>
+    <div id="s-ex-new-wrap" class="mt-2" hidden>
+      <label class="form-label" for="s-ex-new">Название упражнения</label>
+      <input class="form-control" id="s-ex-new" name="exercise_new" maxlength="60" autocomplete="off" data-need="введите название упражнения">
+    </div>
+  </div>
+  <div class="field-row" style="grid-template-columns: 1fr 1fr 1fr">
+    <div class="field"><label class="form-label" for="s-sets">Подходов</label>
+      <input class="form-control num" id="s-sets" name="sets" inputmode="numeric" autocomplete="off" data-need="укажите число подходов"></div>
+    <div class="field"><label class="form-label" for="s-reps">Повторов</label>
+      <input class="form-control num" id="s-reps" name="reps" inputmode="numeric" autocomplete="off" data-need="укажите повторы"></div>
+    <div class="field"><label class="form-label" for="s-w">Вес, кг</label>
+      <input class="form-control num" id="s-w" name="weight" inputmode="decimal" autocomplete="off" placeholder="свой вес"></div>
+  </div>
+  <p class="small-text muted">Подходы добавятся одинаковыми; если вес или повторы менялись — добавьте их по одному. Пустой вес — упражнение со своим весом.</p>
+  {{template "formfoot" (dict "Label" "Добавить")}}
+</form>
+{{end}}{{end}}
+
+{{define "workouts/cardioform"}}{{with .Data}}
+{{template "dlghead" "Добавить кардио"}}
+<form method="post" action="/workouts/{{.W.ID}}/cardio" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <fieldset class="field">
+    <legend class="form-label">Вид</legend>
+    <div class="chips" data-group data-need="выберите вид">
+      {{range .Kinds}}<label><input type="radio" name="kind" value="{{.}}"><span class="chip">{{.}}</span></label>{{end}}
+      <label><input type="radio" name="kind" value="other"><span class="chip">Другое</span></label>
+    </div>
+    <label class="form-label mt-2" for="c-other">Если «Другое» — название</label>
+    <input class="form-control" id="c-other" name="kind_other" maxlength="40" autocomplete="off">
+  </fieldset>
+  <div class="field-row" style="grid-template-columns: 1fr 1fr 1fr">
+    <div class="field"><label class="form-label" for="c-dur">Время, мин</label>
+      <input class="form-control num" id="c-dur" name="duration" inputmode="numeric" autocomplete="off"></div>
+    <div class="field"><label class="form-label" for="c-km">Дистанция, км</label>
+      <input class="form-control num" id="c-km" name="distance" inputmode="decimal" autocomplete="off"></div>
+    <div class="field"><label class="form-label" for="c-kcal">Ккал</label>
+      <input class="form-control num" id="c-kcal" name="kcal" inputmode="numeric" autocomplete="off"></div>
+  </div>
+  <p class="small-text muted">Достаточно указать время или дистанцию.</p>
+  {{template "formfoot" (dict "Label" "Добавить")}}
+</form>
+{{end}}{{end}}
+
+{{define "workouts/exercise"}}{{with .Data}}{{$loc := .Loc}}
+{{if not .Progress}}
+<div class="card-x">{{template "empty" (dict "Text" "Это упражнение пока не выполнялось.")}}</div>
+{{else}}
+{{if .Chart}}
+<section class="card-x mb-3" aria-labelledby="pr-h">
+  <div class="card-head mb-2"><h2 class="card-title" id="pr-h">Лучший вес по тренировкам</h2><span class="muted">рекорд {{.MaxKg}} кг</span></div>
+  <div style="max-width: 560px">
+    {{.Chart}}
+    {{with .Progress}}<div class="d-flex justify-content-between small-text muted mt-1"><span>{{dshort ((index . (sub (len .) 1)).Date $.Data.Loc)}}</span><span>{{dshort ((index . 0).Date $.Data.Loc)}}</span></div>{{end}}
+  </div>
+</section>
+{{end}}
+<section class="card-x" aria-labelledby="hist-h">
+  <h2 class="card-title mb-2" id="hist-h">История</h2>
+  <div class="tbl-wrap">
+    <table class="tbl" role="table">
+      <thead><tr role="row"><th role="columnheader" scope="col">Дата</th><th role="columnheader" scope="col">Лучший подход</th><th role="columnheader" scope="col" class="r">Подходов</th><th role="columnheader" scope="col" class="r">Поднято</th></tr></thead>
+      <tbody>
+      {{range .Progress}}
+      <tr role="row"><td role="cell" class="muted-cell nowrap">{{dlong (.Date $loc)}}</td><td role="cell">{{.Best.Label}}</td><td role="cell" class="r">{{.Sets}}</td><td role="cell" class="sum">{{.VolumeText}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}
+{{end}}{{end}}

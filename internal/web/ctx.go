@@ -21,6 +21,24 @@ type Ctx struct {
 	S    *Server
 	User *auth.User
 	csrf string
+	// hidden — скрытые разделы пользователя (загружаются один раз за запрос).
+	hidden map[string]bool
+}
+
+// Hidden — скрыт ли раздел (deposits, loans, debts, workouts) у текущего пользователя.
+func (c *Ctx) Hidden(key string) bool { return c.HiddenSet()[key] }
+
+// HiddenSet — все скрытые разделы текущего пользователя.
+func (c *Ctx) HiddenSet() map[string]bool {
+	if c.hidden == nil {
+		c.hidden = map[string]bool{}
+		if c.User != nil {
+			if m, err := c.S.Prefs.Hidden(c.Context(), c.User.ID); err == nil {
+				c.hidden = m
+			}
+		}
+	}
+	return c.hidden
 }
 
 // Link — ссылка для «Назад» и хлебных крошек.
@@ -49,6 +67,8 @@ type View struct {
 	Now     time.Time
 	Partial bool
 	Bare    bool
+	// Hidden — скрытые пользователем разделы (меню и «Быстро добавить» их не показывают).
+	Hidden map[string]bool
 }
 
 // Result — JSON-ответ на POST из форм и кнопок.
@@ -83,6 +103,7 @@ func (c *Ctx) Page(name string, v View) error {
 	v.User = c.User
 	v.Now = c.S.Now()
 	v.Partial = c.Partial()
+	v.Hidden = c.HiddenSet()
 	c.W.Header().Set("Content-Type", "text/html; charset=utf-8")
 	c.W.Header().Set("Cache-Control", "no-store")
 	if v.Partial {

@@ -1,0 +1,31 @@
+{{define "settings/page"}}
+<div class="grid2 align-items-start">
+  <section class="card-x" aria-labelledby="sec-h">
+    <h2 class="card-title mb-1" id="sec-h">Разделы</h2>
+    <p class="small-text muted">Уберите разделы, которыми не пользуетесь. Записи в них не удаляются — раздел можно вернуть в любой момент.</p>
+    <ul class="rows">
+      {{range .Data}}
+      <li class="row-i">
+        <span class="grow">
+          <span class="t d-block">{{.Name}}{{if .Hidden}} <span class="pill ms-1">убран</span>{{end}}</span>
+          <span class="s d-block">{{.Hint}}</span>
+        </span>
+        {{if .Hidden}}
+        <button type="button" class="btn btn-primary" data-post="/settings/sections/{{.Key}}" data-field-hidden="0" aria-label="Вернуть раздел {{.Name}}">Вернуть</button>
+        {{else}}
+        <button type="button" class="btn btn-outline-primary" data-post="/settings/sections/{{.Key}}" data-field-hidden="1" data-confirm="Убрать раздел «{{.Name}}»?" data-confirm-text="Он пропадёт из меню и с экранов. Записи сохранятся, раздел можно вернуть здесь же." data-confirm-ok="Убрать" aria-label="Убрать раздел {{.Name}}">Убрать</button>
+        {{end}}
+      </li>
+      {{end}}
+    </ul>
+  </section>
+  <section class="card-x" aria-labelledby="more-h">
+    <h2 class="card-title mb-2" id="more-h">Ещё</h2>
+    <ul class="rows">
+      <li><a class="row-i" href="/finance/settings"><span class="grow"><span class="t d-block">Категории и счета</span><span class="s d-block">Свои категории, бюджеты и счета</span></span>{{icon "chevron-right"}}</a></li>
+      <li><a class="row-i" href="/account"><span class="grow"><span class="t d-block">Пароль и вход</span><span class="s d-block">Смена пароля, выход на других устройствах</span></span>{{icon "chevron-right"}}</a></li>
+      <li><a class="row-i" href="/data"><span class="grow"><span class="t d-block">Данные</span><span class="s d-block">Выгрузка, резервная копия, восстановление</span></span>{{icon "chevron-right"}}</a></li>
+    </ul>
+  </section>
+</div>
+{{end}}

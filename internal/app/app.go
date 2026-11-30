@@ -17,6 +17,7 @@ import (
 	"diary/internal/month"
 	"diary/internal/today"
 	"diary/internal/web"
+	"diary/internal/workouts"
 )
 
 // Config — настройки запуска.
@@ -40,6 +41,7 @@ type App struct {
 	Health    *health.Service
 	HealthH   *health.Handlers
 	Today     *today.Service
+	Workouts  *workouts.Store
 	Export    *export.Service
 }
 
@@ -81,6 +83,7 @@ func New(d *sql.DB, loc *time.Location, dataDir string) (*App, error) {
 	}
 	as.OnUserCreated(finance.InitUser)
 	as.OnUserCreated(contacts.InitUser)
+	as.OnUserCreated(workouts.InitUser)
 	a := &App{DB: d, Auth: as, Server: srv}
 	a.Contacts = &contacts.Store{DB: d}
 	a.ContactsH = contacts.Register(srv, a.Contacts)
@@ -92,6 +95,9 @@ func New(d *sql.DB, loc *time.Location, dataDir string) (*App, error) {
 	a.Health = &health.Service{Store: &health.Store{DB: d}, Loc: loc}
 	a.HealthH = health.Register(srv, a.Health)
 	a.Today = &today.Service{Store: &today.Store{DB: d}, Finance: a.Finance, Health: a.Health}
+	a.Workouts = &workouts.Store{DB: d}
+	a.Today.Workouts = a.Workouts
+	workouts.Register(srv, a.Workouts)
 	today.Register(srv, a.Today, a.Contacts)
 	month.Register(srv, a.Today, a.Contacts)
 	a.Export = &export.Service{DB: d, BackupDir: filepath.Join(dataDir, "backups"), TmpDir: filepath.Join(dataDir, "tmp")}
