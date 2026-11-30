@@ -77,7 +77,7 @@ func (s *seeder) run() {
 		}
 	}
 	// Счета: начальные остатки так, чтобы вышло «Карта 4 870», «Наличные 1 250», «320 $».
-	_, err = fs.SetOpeningBalance(s.ctx, s.uid, s.accs["Карта"], m(4870-9000+14+650+550+4195))
+	_, err = fs.SetOpeningBalance(s.ctx, s.uid, s.accs["Карта"], m(4870-9000+14+650+550+4195-9135+4195+2740)) // учтены и октябрьские операции
 	s.check(err)
 	_, err = fs.SetOpeningBalance(s.ctx, s.uid, s.accs["Наличные"], m(1250-500+10+6+55+900))
 	s.check(err)
@@ -104,7 +104,7 @@ func (s *seeder) run() {
 	tx(finance.Income, "Подработка", "Наличные", m(500), "2026-11-18", "Подработка")
 	// Октябрь — для сравнения «к октябрю».
 	tx(finance.Expense, "Жильё", "Карта", m(4195), "2026-10-01", "Квартира")
-	tx(finance.Expense, "Еда", "Наличные", m(2740), "2026-10-15", "Продукты за месяц")
+	tx(finance.Expense, "Еда", "Карта", m(2740), "2026-10-15", "Продукты за месяц")
 	tx(finance.Income, "Зарплата", "Карта", m(9135), "2026-10-05", "Зарплата")
 
 	_, err = fs.SaveDeposit(s.ctx, s.uid, 0, finance.Deposit{Bank: "Ориёнбонк", Amount: m(10000), Currency: money.TJS, RateBP: 1200, TermMonths: 12, OpenedOn: "2026-09-10"})

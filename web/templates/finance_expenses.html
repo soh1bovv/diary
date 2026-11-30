@@ -1,6 +1,7 @@
 {{define "finance/accounts"}}<div class="pills" role="group" aria-label="Счета">
   <span class="small-text muted me-1">Счета</span>
-  {{range .}}<button type="button" class="acct" data-dialog="/finance/accounts/{{.ID}}/edit" aria-label="{{.Name}}: остаток {{money .Balance .Currency}}. Изменить начальный остаток">{{.Label}}</button>{{end}}
+  {{range .}}<button type="button" class="acct" data-dialog="/finance/accounts/{{.ID}}/edit" aria-label="{{.Name}}: остаток {{money .Balance .Currency}}. Изменить счёт">{{.Label}}</button>{{end}}
+  <a class="btn btn-link" href="/finance/settings">Категории и счета</a>
 </div>{{end}}
 
 {{define "finance/expenses"}}{{with .Data}}{{$loc := .Loc}}
@@ -15,13 +16,21 @@
   {{template "finance/accounts" .Accounts}}
   <button type="button" class="btn btn-primary" data-dialog="/finance/expenses/new">Добавить трату</button>
 </div>
+<form method="get" action="/finance/expenses" role="search" class="d-flex gap-2 align-items-center mb-3 flex-wrap">
+  <input type="hidden" name="month" value="{{ym .Month}}">
+  <label class="visually-hidden" for="exp-q">Поиск по тратам за всё время</label>
+  <input class="form-control" id="exp-q" type="search" name="q" value="{{.Query}}" placeholder="Поиск по тратам: название, заметка, категория, счёт" style="max-width: 420px">
+  <button type="submit" class="btn btn-outline-primary">Найти</button>
+  {{if .Query}}<a class="btn btn-link" href="/finance/expenses?month={{ym .Month}}">Сбросить поиск</a>{{end}}
+</form>
 <section class="card-x" aria-labelledby="exp-h">
   {{if not .Txs}}
-    <h2 class="visually-hidden" id="exp-h">Расходы за {{monthl .Month}}</h2>
-    {{template "empty" (dict "Text" "В этом месяце данных нет" "Action" "Добавить трату" "Dialog" "/finance/expenses/new")}}
+    <h2 class="visually-hidden" id="exp-h">Расходы</h2>
+    {{if .Query}}{{template "empty" (dict "Text" (printf "По запросу «%s» ничего не нашлось" .Query))}}
+    {{else}}{{template "empty" (dict "Text" "В этом месяце данных нет" "Action" "Добавить трату" "Dialog" "/finance/expenses/new")}}{{end}}
   {{else}}
   <div class="ahead">
-    <div class="ahead-l" id="exp-h">Расходы за {{monthl .Month}}</div>
+    <div class="ahead-l" id="exp-h">{{if .Query}}Найдено {{.Found}} {{plural .Found "трата" "траты" "трат"}} по запросу «{{.Query}}» за всё время{{if .Truncated}}, показаны последние {{len .Txs}}{{end}}{{else}}Расходы за {{monthl .Month}}{{end}}</div>
     <div class="ahead-v">{{multi .Total}}</div>
   </div>
   {{if not .Days}}
@@ -29,11 +38,16 @@
     <table class="tbl" role="table">
       <thead><tr role="row"><th role="columnheader" scope="col">Дата</th><th role="columnheader" scope="col">Что</th><th role="columnheader" scope="col">Категория</th><th role="columnheader" scope="col">Счёт</th><th role="columnheader" scope="col" class="r">Сумма</th></tr></thead>
       <tbody>
-      {{range .Txs}}
-        <tr role="row" class="click" data-href="/finance/category/{{.CategoryID}}?month={{ym $.Data.Month}}&tx={{.ID}}" tabindex="0">
-          <td role="cell" class="muted-cell nowrap">{{dshort (.Date $loc)}}</td>
-          <td role="cell"><a class="rowlink" href="/finance/category/{{.CategoryID}}?month={{ym $.Data.Month}}&tx={{.ID}}">{{.Title}}</a></td>
-          <td role="cell" class="muted-cell">{{.CategoryName}}</td>
+      {{range $t := .Txs}}{{$href := printf "/finance/category/%d?month=%s&tx=%d" .CategoryID (slice .OccurredOn 0 7) .ID}}
+        <tr role="row" class="click" data-href="{{$href}}" tabindex="0">
+          <td role="cell" class="muted-cell nowrap">{{dshort (.Date $loc)}}{{if $.Data.Query}} {{slice .OccurredOn 0 4}}{{end}}</td>
+          <td role="cell"><a class="rowlink" href="{{$href}}">{{.Title}}</a></td>
+          <td role="cell" class="muted-cell">
+            <label class="visually-hidden" for="cat-{{.ID}}">Категория: {{.Title}}</label>
+            <select class="cat-select" id="cat-{{.ID}}" data-post-change="/finance/tx/{{.ID}}/category/">
+              {{range $.Data.CatsFor $t}}<option value="{{.ID}}"{{if eq .ID $t.CategoryID}} selected{{end}}>{{.Name}}</option>{{end}}
+            </select>
+          </td>
           <td role="cell" class="muted-cell">{{.AccountName}}</td>
           <td role="cell" class="sum">{{negcur .Amount .Currency}}</td>
         </tr>
@@ -175,15 +189,3 @@
 {{if .MonthlyBudget.Valid}}<button type="button" class="btn btn-outline-primary mt-3" data-post="/finance/category/{{.ID}}/budget" data-field-clear="1">Убрать бюджет</button>{{end}}
 {{end}}{{end}}
 
-{{define "finance/accountform"}}{{with .Data}}
-{{template "dlghead" (printf "Счёт «%s»" .Name)}}
-<p class="muted">Остаток считается так: начальный остаток + доходы − расходы. Укажите, сколько было на счёте до первой записи.</p>
-<form method="post" action="/finance/accounts/{{.ID}}" data-ajax data-validate>
-  <input type="hidden" name="csrf" value="{{$.CSRF}}">
-  <div class="field">
-    <label class="form-label" for="a-open">Начальный остаток, {{cursym .Currency}}</label>
-    <input class="form-control num" id="a-open" name="opening" inputmode="decimal" autocomplete="off" value="{{if .OpeningBalance}}{{input .OpeningBalance}}{{end}}" data-need="введите сумму">
-  </div>
-  {{template "formfoot" (dict)}}
-</form>
-{{end}}{{end}}

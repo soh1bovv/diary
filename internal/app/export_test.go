@@ -290,3 +290,22 @@ func TestDataHTTP(t *testing.T) {
 		t.Fatal("токен не проверяется")
 	}
 }
+
+// Демо-данные дают остатки счетов из макета: «Карта 4 870 сом.», «Наличные 1 250 сом.», «320 $».
+func TestSeedBalancesMatchMockup(t *testing.T) {
+	ctx := context.Background()
+	ta := newTestApp(t)
+	if err := Seed(ctx, ta.App); err != nil {
+		t.Fatal(err)
+	}
+	bs, err := ta.Finance.Balances(ctx, demoID(t, ta.DB))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int64{"Карта": 487000, "Наличные": 125000, "Доллары": 32000}
+	for _, b := range bs {
+		if b.Balance != want[b.Name] {
+			t.Errorf("%s: %d, ожидалось %d", b.Name, b.Balance, want[b.Name])
+		}
+	}
+}

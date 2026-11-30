@@ -400,7 +400,7 @@
         if (link) { e.preventDefault(); navigate(link); }
         return;
       }
-      if (e.target.closest("button,input,label")) return;
+      if (e.target.closest("button,input,label,select")) return;
       if (e.metaKey || e.ctrlKey) { window.open(t.dataset.href, "_blank"); return; }
       navigate(t.dataset.href);
     }
@@ -414,6 +414,14 @@
     if (!a) return;
     const url = a.matches("[data-href]") ? a.dataset.href : navURL(a);
     if (url && url !== location.pathname + location.search) hoverTimer = setTimeout(() => prefetch(url), 70);
+  });
+
+  // Выпадающий список с data-post-change: при выборе сразу отправляет POST на адрес + значение.
+  document.addEventListener("change", async (e) => {
+    const sel = e.target.closest && e.target.closest("select[data-post-change]");
+    if (!sel) return;
+    sel.disabled = true;
+    try { await handle(await post(sel.dataset.postChange + encodeURIComponent(sel.value))); } finally { if (document.contains(sel)) sel.disabled = false; }
   });
 
   // Формы с method="get" (поиск) — тоже без перезагрузки.

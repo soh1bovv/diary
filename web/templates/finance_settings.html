@@ -1,0 +1,97 @@
+{{define "finance/settings"}}{{with .Data}}
+<div class="grid2 align-items-start">
+  <div class="stack">
+    {{template "finance/catlist" (dict "Title" "Категории расходов" "Kind" "expense" "Items" .Expense)}}
+    {{template "finance/catlist" (dict "Title" "Категории доходов" "Kind" "income" "Items" .Income)}}
+  </div>
+  <section class="card-x" aria-labelledby="acc-h">
+    <div class="card-head mb-2">
+      <h2 class="card-title" id="acc-h">Счета</h2>
+      <button type="button" class="btn btn-primary" data-dialog="/finance/accounts/new">Добавить счёт</button>
+    </div>
+    <ul class="rows">
+      {{range .Accounts}}
+      <li class="row-i">
+        <span class="grow">
+          <span class="t d-block{{if .Archived}} muted{{end}}">{{.Name}}</span>
+          <span class="s d-block">{{if .Archived}}Скрыт · {{end}}{{money .Balance .Currency}}</span>
+        </span>
+        <span class="btn-row">
+          <button type="button" class="btn btn-outline-primary" data-dialog="/finance/accounts/{{.ID}}/edit">Изменить</button>
+          {{if .Archived}}<button type="button" class="btn btn-outline-primary" data-post="/finance/accounts/{{.ID}}/show">Вернуть</button>
+          {{else}}<button type="button" class="btn btn-outline-primary" data-post="/finance/accounts/{{.ID}}/hide" data-confirm="Скрыть счёт «{{.Name}}»?" data-confirm-text="Он пропадёт из форм и таблеток остатков. Записи по нему останутся в истории, счёт можно вернуть." data-confirm-ok="Скрыть">Скрыть</button>{{end}}
+        </span>
+      </li>
+      {{end}}
+    </ul>
+  </section>
+</div>
+<p class="small-text muted mt-3">Скрытая категория или счёт не предлагаются в новых записях, но старые записи с ними сохраняются и учитываются в итогах.</p>
+{{end}}{{end}}
+
+{{define "finance/catlist"}}<section class="card-x" aria-labelledby="cat-{{.Kind}}-h">
+  <div class="card-head mb-2">
+    <h2 class="card-title" id="cat-{{.Kind}}-h">{{.Title}}</h2>
+    <button type="button" class="btn btn-primary" data-dialog="/finance/categories/new?kind={{.Kind}}">Добавить категорию</button>
+  </div>
+  <ul class="rows">
+    {{range .Items}}
+    <li class="row-i">
+      <span class="grow">
+        <span class="t d-block{{if .Archived}} muted{{end}}">{{.Name}}</span>
+        {{if or .Archived .MonthlyBudget.Valid}}<span class="s d-block">{{if .Archived}}Скрыта{{end}}{{if and .Archived .MonthlyBudget.Valid}} · {{end}}{{if .MonthlyBudget.Valid}}бюджет {{tjs .MonthlyBudget.Int64}} в месяц{{end}}</span>{{end}}
+      </span>
+      <span class="btn-row">
+        <button type="button" class="btn btn-outline-primary" data-dialog="/finance/categories/{{.ID}}/edit">Изменить</button>
+        {{if .Archived}}<button type="button" class="btn btn-outline-primary" data-post="/finance/categories/{{.ID}}/show">Вернуть</button>
+        {{else}}<button type="button" class="btn btn-outline-primary" data-post="/finance/categories/{{.ID}}/hide" data-confirm="Скрыть категорию «{{.Name}}»?" data-confirm-text="Она пропадёт из форм. Записи в ней останутся в истории и итогах, категорию можно вернуть." data-confirm-ok="Скрыть">Скрыть</button>{{end}}
+      </span>
+    </li>
+    {{end}}
+  </ul>
+</section>{{end}}
+
+{{define "finance/categoryform"}}{{with .Data}}{{$c := .C}}{{$exp := eq .Kind "expense"}}
+{{template "dlghead" (or (and $c "Изменить категорию") (or (and $exp "Новая категория расходов") "Новая категория доходов"))}}
+<form method="post" action="{{if $c}}/finance/categories/{{$c.ID}}{{else}}/finance/categories{{end}}" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <input type="hidden" name="kind" value="{{.Kind}}">
+  <div class="field">
+    <label class="form-label" for="c-name">Название</label>
+    <input class="form-control" id="c-name" name="name" autocomplete="off" maxlength="60" value="{{with $c}}{{.Name}}{{end}}" data-need="введите название">
+  </div>
+  {{if $exp}}
+  <div class="field">
+    <label class="form-label" for="c-budget">Бюджет на месяц, сом. <span class="fw-normal">— необязательно</span></label>
+    <input class="form-control num" id="c-budget" name="budget" inputmode="decimal" autocomplete="off" value="{{with $c}}{{if .MonthlyBudget.Valid}}{{input .MonthlyBudget.Int64}}{{end}}{{end}}">
+  </div>
+  {{end}}
+  {{template "formfoot" (dict)}}
+</form>
+{{end}}{{end}}
+
+{{define "finance/accountform"}}{{with .Data}}{{$a := .A}}
+{{template "dlghead" (or (and $a (printf "Счёт «%s»" $a.Name)) "Новый счёт")}}
+<form method="post" action="{{if $a}}/finance/accounts/{{$a.ID}}{{else}}/finance/accounts{{end}}" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <div class="field">
+    <label class="form-label" for="a-name">Название</label>
+    <input class="form-control" id="a-name" name="name" autocomplete="off" maxlength="60" value="{{with $a}}{{.Name}}{{end}}" placeholder="Карта Алиф" data-need="введите название">
+  </div>
+  {{if not $a}}
+  <fieldset class="field">
+    <legend class="form-label">Валюта</legend>
+    <div class="chips" data-group data-need="выберите валюту">
+      <label><input type="radio" name="currency" value="TJS"><span class="chip">Сомони</span></label>
+      <label><input type="radio" name="currency" value="USD"><span class="chip">Доллары</span></label>
+    </div>
+  </fieldset>
+  {{end}}
+  <div class="field">
+    <label class="form-label" for="a-open">Начальный остаток{{with $a}}, {{cursym .Currency}}{{end}} <span class="fw-normal">— сколько было до первой записи, пусто — 0</span></label>
+    <input class="form-control num" id="a-open" name="opening" inputmode="decimal" autocomplete="off" value="{{with $a}}{{if .OpeningBalance}}{{input .OpeningBalance}}{{end}}{{end}}">
+  </div>
+  <p class="small-text muted">Остаток считается так: начальный остаток + доходы − расходы.</p>
+  {{template "formfoot" (dict)}}
+</form>
+{{end}}{{end}}

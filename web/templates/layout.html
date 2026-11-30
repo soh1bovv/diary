@@ -85,6 +85,8 @@
 {{define "usermenu"}}{{with .User}}<details class="usermenu">
   <summary aria-label="Меню пользователя {{.Name}}">{{icon "users"}}<span>{{.Name}}</span></summary>
   <div class="menu">
+    <a href="/finance/settings">{{icon "wallet"}}Категории и счета</a>
+    <a href="/account">{{icon "users"}}Пароль и вход</a>
     <a href="/data">{{icon "database"}}Данные</a>
     <a href="/users/new">{{icon "users"}}Новый пользователь</a>
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit">{{icon "log-out"}}Выйти</button></form>

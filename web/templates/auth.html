@@ -68,3 +68,39 @@
 <body class="bare"><main class="auth-main"><h1>{{.Title}}</h1><p class="muted">{{.Data}}</p><a class="btn btn-primary" href="/today">На главную</a></main></body></html>{{end}}
 
 {{define "stub"}}<div class="card-x">{{template "empty" (dict "Text" "Этот раздел появится на следующих этапах.")}}</div>{{end}}
+
+{{define "auth/account"}}
+<div class="grid2 align-items-start">
+  <section class="card-x" aria-labelledby="pw-h">
+    <h2 class="card-title mb-3" id="pw-h">Сменить пароль</h2>
+    <form method="post" action="/account/password" data-ajax data-validate>
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="username" value="{{.User.Name}}" autocomplete="username">
+      <div class="field">
+        <label class="form-label" for="pw-cur">Текущий пароль</label>
+        <input class="form-control" id="pw-cur" name="current" type="password" autocomplete="current-password" data-need="введите текущий пароль">
+      </div>
+      <div class="field">
+        <label class="form-label" for="pw-new">Новый пароль, не короче 8 символов</label>
+        <input class="form-control" id="pw-new" name="next" type="password" autocomplete="new-password" data-need="введите новый пароль">
+      </div>
+      <div class="field">
+        <label class="form-label" for="pw-new2">Новый пароль ещё раз</label>
+        <input class="form-control" id="pw-new2" name="next2" type="password" autocomplete="new-password" data-need="повторите новый пароль">
+      </div>
+      <p class="small-text muted">После смены пароля на всех других устройствах нужно будет войти заново.</p>
+      {{template "formfoot" (dict "Label" "Сменить пароль")}}
+    </form>
+  </section>
+  <section class="card-x" aria-labelledby="sess-h">
+    <h2 class="card-title mb-2" id="sess-h">Другие устройства</h2>
+    {{if .Data}}
+    <p>Вход выполнен ещё на {{.Data}} {{plural .Data "устройстве" "устройствах" "устройствах"}} или в других браузерах.</p>
+    <button type="button" class="btn btn-outline-primary" data-post="/account/sessions/logout" data-confirm="Выйти на других устройствах?" data-confirm-text="Там нужно будет снова ввести имя и пароль. Это устройство останется в системе." data-confirm-ok="Выйти">Выйти на других устройствах</button>
+    {{else}}
+    <p class="muted mb-0">Вы вошли только здесь.</p>
+    {{end}}
+    <p class="small-text muted mt-3 mb-0">После 5 неверных паролей подряд вход под этим именем блокируется на 15 минут.</p>
+  </section>
+</div>
+{{end}}

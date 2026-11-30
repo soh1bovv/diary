@@ -203,7 +203,7 @@ func CategoryBudget(c Category, ts []Tx) Budget {
 
 // MonthBudgets — категории расходов с заданным бюджетом и их состояние за месяц.
 func (s *Service) MonthBudgets(ctx context.Context, uid int64, m time.Time) ([]CategoryWithBudget, error) {
-	cats, err := s.Store.Categories(ctx, uid, Expense)
+	cats, err := s.Store.AllCategories(ctx, uid, Expense)
 	if err != nil {
 		return nil, err
 	}

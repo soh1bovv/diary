@@ -87,6 +87,7 @@ func New(d *sql.DB, loc *time.Location, dataDir string) (*App, error) {
 	a.Finance = &finance.Service{Store: &finance.Store{DB: d}, Loc: loc, Now: func() time.Time { return srv.NowFunc() }}
 	a.FinanceH = finance.Register(srv, a.Finance)
 	a.FinanceH.RegisterMore(srv)
+	a.FinanceH.RegisterSettings(srv)
 	a.ContactsH.DebtsCard = a.FinanceH.DebtsForContact
 	a.Health = &health.Service{Store: &health.Store{DB: d}, Loc: loc}
 	a.HealthH = health.Register(srv, a.Health)

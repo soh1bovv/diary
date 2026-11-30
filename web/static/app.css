@@ -278,3 +278,8 @@ textarea.form-control { height: auto; min-height: 88px; }
 /* Полоса загрузки при переходах без перезагрузки */
 .nav-progress { position: fixed; left: 0; top: 0; height: 3px; width: 0; background: var(--c-primary); z-index: 2000; opacity: 0; transition: width .3s ease, opacity .2s; }
 body.navigating .nav-progress { opacity: 1; width: 70%; transition: width 2s cubic-bezier(.1,.7,.3,1), opacity .1s; }
+
+/* Выбор категории прямо в таблице: выглядит как текст, при наведении — как поле */
+.cat-select { appearance: none; -webkit-appearance: none; border: 1px solid transparent; background: transparent; color: var(--c-muted); font: inherit; font-size: var(--fs-table); padding: 4px 22px 4px 6px; margin-left: -7px; border-radius: 6px; cursor: pointer; max-width: 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235E5D6B' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 6px center; }
+.cat-select:hover, .cat-select:focus-visible { border-color: var(--c-border); background-color: #fff; color: var(--c-text); }

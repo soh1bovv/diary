@@ -2,6 +2,7 @@ package finance
 
 import (
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -30,6 +31,7 @@ func Register(s *web.Server, svc *Service) *Handlers {
 	s.Handle("GET /finance/tx/{id}/edit", h.txEdit)
 	s.Handle("POST /finance/tx/{id}", h.txSave)
 	s.Handle("POST /finance/tx/{id}/delete", h.txDelete)
+	s.Handle("POST /finance/tx/{id}/category/{cat}", h.txCategory)
 	s.Handle("POST /finance/tx/{id}/restore", h.txRestore)
 	return h
 }
@@ -44,6 +46,23 @@ type ExpensesView struct {
 	Total    money.Multi
 	Matrix   Matrix
 	Loc      *time.Location
+	// Query — строка поиска: если задана, показываются траты за всё время, где она встречается.
+	Query     string
+	Found     int
+	Truncated bool
+	// AllCats — все категории расходов (для выбора категории прямо в таблице).
+	AllCats []Category
+}
+
+// CatsFor — категории для выпадающего списка строки: активные плюс текущая, если она скрыта.
+func (v ExpensesView) CatsFor(t Tx) []Category {
+	var out []Category
+	for _, c := range v.AllCats {
+		if !c.Archived || c.ID == t.CategoryID {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func (h *Handlers) expenses(c *web.Ctx) error {
@@ -54,15 +73,27 @@ func (h *Handlers) expenses(c *web.Ctx) error {
 	if v.Accounts, err = h.Svc.Balances(ctx, uid); err != nil {
 		return err
 	}
-	if v.Txs, v.Total, err = h.Svc.MonthTx(ctx, uid, Expense, m); err != nil {
+	if v.AllCats, err = h.Svc.Store.AllCategories(ctx, uid, Expense); err != nil {
 		return err
 	}
-	if v.Days {
-		cats, err := h.Svc.Store.Categories(ctx, uid, Expense)
+	v.Query = strings.TrimSpace(c.R.URL.Query().Get("q"))
+	if v.Query != "" {
+		v.Days = false
+		all, err := h.Svc.Store.ListTx(ctx, uid, TxFilter{Kind: Expense, From: "0000-01-01", To: "9999-12-31"})
 		if err != nil {
 			return err
 		}
-		v.Matrix = BuildMatrix(v.Txs, cats, h.Svc.Loc)
+		v.Txs = SearchTx(all, v.Query)
+		v.Found = len(v.Txs)
+		v.Total = sumMulti(v.Txs)
+		if len(v.Txs) > SearchLimit {
+			v.Txs, v.Truncated = v.Txs[:SearchLimit], true
+		}
+	} else if v.Txs, v.Total, err = h.Svc.MonthTx(ctx, uid, Expense, m); err != nil {
+		return err
+	}
+	if v.Days {
+		v.Matrix = BuildMatrix(v.Txs, v.AllCats, h.Svc.Loc)
 	}
 	return c.Page("finance/expenses", web.View{Title: "Расходы", Subtitle: "Траты по дням и категориям, счета", Active: "finance", Sub: "expenses", Data: v})
 }
@@ -176,6 +207,17 @@ func (h *Handlers) renderTxForm(c *web.Ctx, kind string, t *Tx) error {
 	v := TxFormView{Kind: kind, Tx: t, Categories: cats, Accounts: accs}
 	if t != nil {
 		v.Date = t.OccurredOn
+		// Скрытые категория и счёт записи остаются в выборе, чтобы правка их не теряла.
+		if !hasCategory(cats, t.CategoryID) {
+			if cat, err := h.Svc.Store.Category(ctx, uid, t.CategoryID); err == nil && cat != nil {
+				v.Categories = append(v.Categories, *cat)
+			}
+		}
+		if !hasAccount(accs, t.AccountID) {
+			if acc, err := h.Svc.Store.Account(ctx, uid, t.AccountID); err == nil && acc != nil {
+				v.Accounts = append(v.Accounts, *acc)
+			}
+		}
 	}
 	return c.Fragment("finance/txform", v)
 }
@@ -333,50 +375,6 @@ func (h *Handlers) budgetSave(c *web.Ctx) error {
 	return c.Saved()
 }
 
-func (h *Handlers) accountForm(c *web.Ctx) error {
-	id, err := c.ID()
-	if err != nil {
-		return err
-	}
-	a, err := h.Svc.Store.Account(c.Context(), c.UID(), id)
-	if err != nil {
-		return err
-	}
-	if a == nil {
-		return web.ErrNotFound
-	}
-	return c.Fragment("finance/accountform", a)
-}
-
-func (h *Handlers) accountSave(c *web.Ctx) error {
-	id, err := c.ID()
-	if err != nil {
-		return err
-	}
-	raw := c.Form("opening")
-	neg := false
-	if len(raw) > 0 && (raw[0] == '-' || raw[0] == '\xe2') {
-		// «-» или «−»
-		neg = true
-		raw = trimMinus(raw)
-	}
-	v, err := money.Parse(raw)
-	if err != nil {
-		return c.Invalid("Введите сумму, например 4 870")
-	}
-	if neg {
-		v = -v
-	}
-	ok, err := h.Svc.Store.SetOpeningBalance(c.Context(), c.UID(), id, v)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return web.ErrNotFound
-	}
-	return c.Saved()
-}
-
 func trimMinus(s string) string {
 	for _, p := range []string{"-", "−"} {
 		if len(s) >= len(p) && s[:len(p)] == p {
@@ -384,4 +382,53 @@ func trimMinus(s string) string {
 		}
 	}
 	return s
+}
+
+// SearchLimit — сколько найденных трат показывать.
+const SearchLimit = 300
+
+// SearchTx отбирает операции, где запрос встречается в названии, заметке или категории (без учёта регистра).
+func SearchTx(ts []Tx, q string) []Tx {
+	q = strings.ToLower(strings.TrimSpace(q))
+	if q == "" {
+		return ts
+	}
+	var out []Tx
+	for _, t := range ts {
+		if strings.Contains(strings.ToLower(t.Note), q) || strings.Contains(strings.ToLower(t.CategoryName), q) || strings.Contains(strings.ToLower(t.AccountName), q) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// txCategory меняет категорию операции прямо из таблицы; «Отменить» возвращает прежнюю.
+func (h *Handlers) txCategory(c *web.Ctx) error {
+	ctx, uid := c.Context(), c.UID()
+	id, err := c.ID()
+	if err != nil {
+		return err
+	}
+	catID, err := c.PathInt("cat")
+	if err != nil {
+		return err
+	}
+	t, err := h.Svc.Store.GetTx(ctx, uid, id)
+	if err != nil {
+		return err
+	}
+	if t == nil {
+		return web.ErrNotFound
+	}
+	if t.CategoryID == catID {
+		return c.Reply(web.Result{})
+	}
+	ok, err := h.Svc.Store.SetTxCategory(ctx, uid, id, catID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return web.ErrNotFound
+	}
+	return c.Reply(web.Result{Toast: "Категория изменена", Undo: "/finance/tx/" + strconv.FormatInt(id, 10) + "/category/" + strconv.FormatInt(t.CategoryID, 10)})
 }

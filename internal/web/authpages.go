@@ -2,7 +2,13 @@ package web
 
 import (
 	"errors"
+	"fmt"
+	"net"
+	"net/http"
 	"net/url"
+	"time"
+
+	"diary/internal/ru"
 
 	"diary/internal/auth"
 )
@@ -51,14 +57,23 @@ func (s *Server) registerAuth() {
 	})
 	s.Public("POST /login", func(c *Ctx) error {
 		name := c.Form("name")
+		ip := clientIP(c.R)
+		if wait := s.Auth.Limit.Wait(name, ip); wait > 0 {
+			c.W.WriteHeader(http.StatusTooManyRequests)
+			mins := int((wait + time.Minute - 1) / time.Minute)
+			msg := fmt.Sprintf("Слишком много неудачных попыток. Попробуйте через %d %s", mins, ru.Plural(int64(mins), "минуту", "минуты", "минут"))
+			return c.Page("auth/login", View{Title: "Вход", Bare: true, Data: authForm{Name: name, Error: msg}})
+		}
 		u, err := s.Auth.Authenticate(c.Context(), name, c.R.FormValue("password"))
 		if errors.Is(err, auth.ErrBadLogin) {
+			s.Auth.Limit.Fail(name, ip)
 			c.W.WriteHeader(401)
 			return c.Page("auth/login", View{Title: "Вход", Bare: true, Data: authForm{Name: name, Error: err.Error()}})
 		}
 		if err != nil {
 			return err
 		}
+		s.Auth.Limit.Success(name)
 		return s.startSession(c, u)
 	})
 	s.Public("POST /logout", func(c *Ctx) error {
@@ -75,6 +90,33 @@ func (s *Server) registerAuth() {
 	})
 	s.Handle("POST /users/new", func(c *Ctx) error {
 		return s.createAndLogin(c, "auth/newuser", false)
+	})
+	s.Handle("GET /account", func(c *Ctx) error {
+		n, err := s.Auth.OtherSessions(c.Context(), c.UID(), sessionCookie(c.R))
+		if err != nil {
+			return err
+		}
+		return c.Page("auth/account", View{Title: "Пароль и вход", Subtitle: "Смена пароля и сеансы на других устройствах", Data: n})
+	})
+	s.Handle("POST /account/password", func(c *Ctx) error {
+		if c.R.FormValue("next") != c.R.FormValue("next2") {
+			return c.Invalid("Новые пароли не совпадают")
+		}
+		err := s.Auth.ChangePassword(c.Context(), c.UID(), c.R.FormValue("current"), c.R.FormValue("next"), sessionCookie(c.R))
+		switch {
+		case errors.Is(err, auth.ErrBadCurrent), errors.Is(err, auth.ErrPassShort), errors.Is(err, auth.ErrPassTooLong):
+			return c.Invalid(err.Error())
+		case err != nil:
+			return err
+		}
+		return c.Reply(Result{Toast: "Пароль изменён, другие устройства вышли"})
+	})
+	s.Handle("POST /account/sessions/logout", func(c *Ctx) error {
+		n, err := s.Auth.DeleteOtherSessions(c.Context(), c.UID(), sessionCookie(c.R))
+		if err != nil {
+			return err
+		}
+		return c.Reply(Result{Toast: fmt.Sprintf("Завершено сеансов: %d", n)})
 	})
 	s.Handle("GET /{$}", func(c *Ctx) error { return c.Redirect("/today") })
 }
@@ -114,4 +156,13 @@ func (s *Server) startSession(c *Ctx, u *auth.User) error {
 	}
 	c.SetSession(tok, int(auth.SessionTTL.Seconds()))
 	return c.Redirect("/today")
+}
+
+// clientIP — адрес клиента из соединения (заголовкам X-Forwarded-For не доверяем).
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }

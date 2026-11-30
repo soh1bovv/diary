@@ -188,3 +188,9 @@ func sumMulti(ts []Tx) money.Multi {
 	}
 	return m
 }
+
+// SetTxCategory переносит операцию в другую категорию того же вида (категория — этого же пользователя).
+func (s *Store) SetTxCategory(ctx context.Context, uid, id, catID int64) (bool, error) {
+	return affected(s.DB.ExecContext(ctx, `UPDATE transactions SET category_id = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL
+		AND kind = (SELECT kind FROM categories WHERE id = ? AND user_id = ?)`, catID, id, uid, catID, uid))
+}

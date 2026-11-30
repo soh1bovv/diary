@@ -45,10 +45,12 @@ type Service struct {
 	inits []UserInit
 	// Cost — стоимость bcrypt; в тестах уменьшается.
 	Cost int
+	// Limit — ограничение неудачных попыток входа.
+	Limit *Limiter
 }
 
 // New создаёт сервис.
-func New(d *sql.DB) *Service { return &Service{DB: d, Cost: bcrypt.DefaultCost} }
+func New(d *sql.DB) *Service { return &Service{DB: d, Cost: bcrypt.DefaultCost, Limit: NewLimiter()} }
 
 // OnUserCreated регистрирует начальное заполнение данных нового пользователя.
 func (s *Service) OnUserCreated(f UserInit) { s.inits = append(s.inits, f) }
