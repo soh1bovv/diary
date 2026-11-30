@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -175,7 +176,7 @@ func (s *seeder) run() {
 	ds, err := fs.Debts(s.ctx, s.uid, s.ppl["Миша"])
 	s.check(err)
 	if len(ds) > 0 {
-		_, err = fs.AddRepayment(s.ctx, s.uid, ds[0].ID, m(200), "2026-11-21")
+		_, err = fs.AddRepayment(s.ctx, s.uid, ds[0].ID, m(200), "2026-11-21", sql.NullInt64{})
 		s.check(err)
 	}
 

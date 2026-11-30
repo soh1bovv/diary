@@ -2,10 +2,24 @@
 <section class="card-x d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3" aria-labelledby="mood-h">
   <h2 class="card-title" id="mood-h">Как самочувствие?</h2>
   <div class="btn-row" role="group" aria-labelledby="mood-h">
-    {{range .Scores}}<button type="button" class="btn btn-sq {{if eq . $.Data.Mood}}btn-primary{{else}}btn-outline-primary mood-off{{end}}" data-post="/today/mood" data-field-score="{{.}}" aria-pressed="{{if eq . $.Data.Mood}}true{{else}}false{{end}}" aria-label="Самочувствие {{.}} из 5">{{.}}</button>{{end}}
+    {{range .Scores}}<button type="button" class="btn btn-sq {{if eq . $.Data.Mood}}btn-primary{{else}}btn-outline-primary mood-off{{end}}" data-post="/today/mood" data-field-score="{{if eq . $.Data.Mood}}0{{else}}{{.}}{{end}}" aria-pressed="{{if eq . $.Data.Mood}}true{{else}}false{{end}}" aria-label="Самочувствие {{.}} из 5">{{.}}</button>{{end}}
   </div>
 </section>
 
+{{if .Budgets}}
+<section class="card-x mb-3" aria-labelledby="bw-h">
+  <div class="card-head mb-1"><h2 class="card-title" id="bw-h">Бюджеты</h2><a href="/finance/expenses" class="small-text">Все бюджеты →</a></div>
+  <ul class="rows">
+    {{range .Budgets}}
+    <li><a class="row-i" href="/finance/category/{{.ID}}">
+      <span class="grow"><span class="t d-block">{{.Name}}</span>
+        <span class="s d-block{{if .Budget.Exhausted}} warn{{end}}">{{if .Budget.Exhausted}}Бюджет исчерпан: {{else}}Израсходовано {{.Budget.Pct}} %: {{end}}{{tjs .Budget.Spent}} из {{tjs .Budget.Limit}}</span></span>
+      <span style="width: 120px">{{template "bar" (dict "Pct" .Budget.Pct "Warn" .Budget.Exhausted "Label" (printf "%s: %d %%" .Name .Budget.Pct))}}</span>
+    </a></li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
 <div class="grid2 mb-3 align-items-stretch">
   <section class="card-x" aria-labelledby="spent-h">
     <div class="card-head">

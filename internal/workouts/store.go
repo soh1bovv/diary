@@ -294,3 +294,59 @@ func (s *Store) SoftDelete(ctx context.Context, table string, uid, id int64) (bo
 func (s *Store) Restore(ctx context.Context, table string, uid, id int64) (bool, error) {
 	return db.Restore(ctx, s.DB, table, uid, id)
 }
+
+// GetSet — подход пользователя.
+func (s *Store) GetSet(ctx context.Context, uid, id int64) (*Set, error) {
+	sets, err := s.sets(ctx, `w.user_id = ? AND st.id = ?`, uid, id)
+	if err != nil || len(sets) == 0 {
+		return nil, err
+	}
+	return &sets[0], nil
+}
+
+// UpdateSet меняет повторы и вес подхода.
+func (s *Store) UpdateSet(ctx context.Context, uid, id, reps, weightG int64) (bool, error) {
+	res, err := s.DB.ExecContext(ctx, `UPDATE workout_sets SET reps = ?, weight_g = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, reps, weightG, id, uid)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// LastID — id последней (по дате) тренировки пользователя; 0, если тренировок нет.
+func (s *Store) LastID(ctx context.Context, uid int64) (int64, error) {
+	var id int64
+	err := s.DB.QueryRowContext(ctx, `SELECT id FROM workouts WHERE user_id = ? AND deleted_at IS NULL ORDER BY done_on DESC, id DESC LIMIT 1`, uid).Scan(&id)
+	if err == sql.ErrNoRows {
+		return 0, nil
+	}
+	return id, err
+}
+
+// Copy повторяет тренировку на день day: название, длительность, все подходы и кардио. Возвращает id новой.
+func (s *Store) Copy(ctx context.Context, uid, id int64, day string) (int64, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT INTO workouts(user_id, done_on, title, duration_min, note, created_at)
+		SELECT user_id, ?, title, duration_min, '', ? FROM workouts WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, day, db.Now(), id, uid)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return 0, nil
+	}
+	nid, _ := res.LastInsertId()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO workout_sets(user_id, workout_id, exercise_id, reps, weight_g, created_at)
+		SELECT user_id, ?, exercise_id, reps, weight_g, ? FROM workout_sets WHERE workout_id = ? AND user_id = ? AND deleted_at IS NULL ORDER BY id`, nid, db.Now(), id, uid); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO workout_cardio(user_id, workout_id, kind, duration_min, distance_m, kcal, created_at)
+		SELECT user_id, ?, kind, duration_min, distance_m, kcal, ? FROM workout_cardio WHERE workout_id = ? AND user_id = ? AND deleted_at IS NULL ORDER BY id`, nid, db.Now(), id, uid); err != nil {
+		return 0, err
+	}
+	return nid, tx.Commit()
+}

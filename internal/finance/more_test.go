@@ -1,6 +1,7 @@
 package finance
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
@@ -84,7 +85,7 @@ func TestLoanPaymentsStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	ls, _ := f.svc.Store.Loans(f.ctx, f.uid)
-	pid, _ := f.svc.Store.AddLoanPayment(f.ctx, f.uid, ls[0].ID, 100000, "2026-11-15")
+	pid, _ := f.svc.Store.AddLoanPayment(f.ctx, f.uid, ls[0].ID, 100000, "2026-11-15", sql.NullInt64{})
 	ls, _ = f.svc.Store.Loans(f.ctx, f.uid)
 	if ls[0].Remaining() != 900000 || ls[0].PaidPct() != 40 {
 		t.Fatalf("остаток %d, %d%%", ls[0].Remaining(), ls[0].PaidPct())
@@ -109,7 +110,7 @@ func TestDebtRepayments(t *testing.T) {
 		closed            bool
 	}{{10000, 40000, false}, {10000, 30000, false}, {30000, 0, true}}
 	for _, s := range steps {
-		if rid, _ := f.svc.Store.AddRepayment(f.ctx, f.uid, id, s.amount, "2026-11-20"); rid == 0 {
+		if rid, _ := f.svc.Store.AddRepayment(f.ctx, f.uid, id, s.amount, "2026-11-20", sql.NullInt64{}); rid == 0 {
 			t.Fatal("возврат не записан")
 		}
 		dd, _ := f.svc.Store.Debt(f.ctx, f.uid, id)
@@ -201,10 +202,10 @@ func TestIsolationMore(t *testing.T) {
 	if got, _ := st.Loan(f.ctx, b, loansA[0].ID); got != nil {
 		t.Fatal("Б открыл кредит А")
 	}
-	if rid, _ := st.AddRepayment(f.ctx, b, debtsA[0].ID, 100, "2026-11-02"); rid != 0 {
+	if rid, _ := st.AddRepayment(f.ctx, b, debtsA[0].ID, 100, "2026-11-02", sql.NullInt64{}); rid != 0 {
 		t.Fatal("Б записал возврат по долгу А")
 	}
-	if pid, _ := st.AddLoanPayment(f.ctx, b, loansA[0].ID, 100, "2026-11-02"); pid != 0 {
+	if pid, _ := st.AddLoanPayment(f.ctx, b, loansA[0].ID, 100, "2026-11-02", sql.NullInt64{}); pid != 0 {
 		t.Fatal("Б записал платёж по кредиту А")
 	}
 	if ok, _ := st.SaveDebt(f.ctx, b, 0, Debt{ContactID: misha, Direction: IOwe, Amount: 1, Currency: money.TJS, BorrowedOn: "2026-11-01"}); ok {

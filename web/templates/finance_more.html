@@ -1,20 +1,31 @@
 {{/* ---------- Доходы и депозиты ---------- */}}
 {{define "finance/income"}}{{with .Data}}{{$loc := .Loc}}
-<div class="toolbar">{{template "monthnav" .Nav}}</div>
+<div class="toolbar">
+  {{template "monthnav" .Nav}}
+  <form method="get" action="/finance/income" role="search" class="d-flex gap-2 align-items-center flex-wrap">
+    <input type="hidden" name="month" value="{{ym .Month}}">
+    <label class="visually-hidden" for="inc-q">Поиск по доходам за всё время</label>
+    <input class="form-control" id="inc-q" type="search" name="q" value="{{.Query}}" placeholder="Поиск по доходам" style="max-width: 280px">
+    <button type="submit" class="btn btn-outline-primary">Найти</button>
+    {{if .Query}}<a class="btn btn-link" href="/finance/income?month={{ym .Month}}">Сбросить</a>{{end}}
+  </form>
+</div>
 <section class="card-x" aria-labelledby="inc-h">
   <div class="card-head">
-    <div class="ahead"><div class="ahead-l" id="inc-h">Доходы за месяц</div><div class="ahead-v">{{multi .Total}}</div></div>
+    <div class="ahead"><div class="ahead-l" id="inc-h">{{if .Query}}Найдено по запросу «{{.Query}}» за всё время{{else}}Доходы за месяц{{end}}</div><div class="ahead-v">{{multi .Total}}</div></div>
     <button type="button" class="btn btn-primary" data-dialog="/finance/income/new">Добавить доход</button>
   </div>
   {{if .Txs}}
   <ul class="rows">
     {{range .Txs}}
-    <li><a class="row-i" href="/finance/category/{{.CategoryID}}?month={{ym $.Data.Month}}&tx={{.ID}}">
-      <span class="grow"><span class="t d-block">{{.Title}}</span><span class="s d-block">{{.CategoryName}} · {{.AccountName}} · {{dlong (.Date $loc)}}</span></span>
+    <li><a class="row-i" href="/finance/category/{{.CategoryID}}?month={{slice .OccurredOn 0 7}}&tx={{.ID}}">
+      <span class="grow"><span class="t d-block">{{.Title}}</span><span class="s d-block">{{.CategoryName}} · {{.AccountName}} · {{dlongy (.Date $loc) $.Data.Today}}</span></span>
       <span class="v income">{{signed .Amount .Currency}}</span>
     </a></li>
     {{end}}
   </ul>
+  {{else if .Query}}
+  {{template "empty" (dict "Text" (printf "По запросу «%s» ничего не нашлось" .Query))}}
   {{else}}
   {{template "empty" (dict "Text" "В этом месяце данных нет")}}
   {{end}}
@@ -125,7 +136,7 @@
   {{if .Subs}}
   <div class="tbl-wrap">
     <table class="tbl" role="table">
-      <thead><tr role="row"><th role="columnheader" scope="col">Название</th><th role="columnheader" scope="col" class="r">Сумма</th><th role="columnheader" scope="col">Период</th><th role="columnheader" scope="col">Следующее списание</th><th role="columnheader" scope="col">Счёт</th></tr></thead>
+      <thead><tr role="row"><th role="columnheader" scope="col">Название</th><th role="columnheader" scope="col" class="r">Сумма</th><th role="columnheader" scope="col">Период</th><th role="columnheader" scope="col">Следующее списание</th><th role="columnheader" scope="col">Счёт</th><th role="columnheader" scope="col"><span class="visually-hidden">Оплата</span></th></tr></thead>
       <tbody>
       {{range .Subs}}
       <tr role="row" class="click" tabindex="0" data-dialog="/finance/subscriptions/{{.ID}}/edit" aria-label="{{.Name}}: изменить">
@@ -134,6 +145,7 @@
         <td role="cell">{{if eq .Period "year"}}Год{{else}}Месяц{{end}}</td>
         <td role="cell" class="nowrap">{{dlongy (.NextCharge $.Data.Today) $.Data.Today}}</td>
         <td role="cell">{{.AccountName}}</td>
+        <td role="cell" class="r"><button type="button" class="btn btn-outline-primary" data-dialog="/finance/subscriptions/{{.ID}}/pay" aria-label="Оплачено: {{.Name}}">Оплачено</button></td>
       </tr>
       {{end}}
       </tbody>
@@ -239,12 +251,13 @@
     <div><label class="form-label" for="p-amount">Сумма, сом.</label><input class="form-control num" id="p-amount" name="amount" inputmode="decimal" autocomplete="off" data-need="введите сумму"></div>
     <div><label class="form-label" for="p-date">Дата <span class="fw-normal">— пусто: сегодня</span></label><input class="form-control" id="p-date" name="date" type="date"></div>
   </div>
+  {{if .Accounts}}{{template "finance/accountchips" (dict "Name" "account" "Label" "Списать со счёта — необязательно" "Accounts" .Accounts)}}{{end}}
   {{template "formfoot" (dict "Label" "Записать")}}
 </form>
 {{end}}
 {{if $l.Payments}}
 <h3 class="card-title mb-1">Платежи</h3>
-<ul class="rows">{{range $l.Payments}}<li class="row-i"><span class="grow">{{dlong (pdate .PaidOn $loc)}}</span><span class="v">{{tjs .Amount}}</span>
+<ul class="rows">{{range $l.Payments}}<li class="row-i"><span class="grow">{{dlong (pdate .PaidOn $loc)}}{{with .AccountName}} <span class="small-text muted">· со счёта «{{.}}»</span>{{end}}</span><span class="v">{{tjs .Amount}}</span>
   <button type="button" class="btn btn-outline-primary btn-sq" data-post="/finance/loan-payments/{{.ID}}/delete" data-confirm="Удалить платёж?" data-confirm-text="Сразу после удаления можно нажать «Отменить»." aria-label="Удалить платёж от {{dlong (pdate .PaidOn $loc)}}">{{icon "trash-2"}}</button></li>{{end}}</ul>
 {{end}}
 {{end}}{{end}}
@@ -372,6 +385,7 @@
     <div class="field"><label class="form-label" for="db-due">Вернуть до <span class="fw-normal">— необязательно</span></label>
       <input class="form-control" id="db-due" name="due" type="date" value="{{with $d}}{{.DueOn}}{{end}}"></div>
   </div>
+  {{template "finance/accountchips" (dict "Name" "account" "Label" "Счёт — если деньги прошли через счёт (дали — списываются, взяли — приходят)" "Accounts" .Accounts "Selected" (or (and $d $d.AccountID.Valid $d.AccountID.Int64) ""))}}
   <div class="field">
     <label class="form-label" for="db-note">Заметка</label>
     <textarea class="form-control" id="db-note" name="note" rows="2">{{with $d}}{{.Note}}{{end}}</textarea>
@@ -392,6 +406,7 @@
     <div class="field"><label class="form-label" for="r-date">Дата <span class="fw-normal">— пусто: сегодня</span></label>
       <input class="form-control" id="r-date" name="date" type="date"></div>
   </div>
+  {{if .Accounts}}{{template "finance/accountchips" (dict "Name" "account" "Label" (or (and $d.TheyOwe "Куда пришли деньги — необязательно") "С какого счёта отдали — необязательно") "Accounts" .Accounts)}}{{end}}
   {{template "formfoot" (dict "Label" "Записать")}}
 </form>
 {{if $d.Repayments}}
@@ -417,3 +432,20 @@
   <button type="button" class="btn btn-outline-primary" data-dialog="/finance/debts/new?contact={{.ContactID}}">Добавить долг</button>
   {{end}}
 </section>{{end}}
+
+{{define "finance/subpay"}}{{with .Data}}{{$s := .S}}
+{{template "dlghead" (printf "Оплачено: %s" $s.Name)}}
+<p><strong class="num">{{money $s.Amount $s.Currency}}</strong> со счёта «{{$s.AccountName}}». Запишется тратой, а следующее списание сдвинется с {{dlongy .Next .Today}} на период вперёд.</p>
+<form method="post" action="/finance/subscriptions/{{$s.ID}}/pay" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <fieldset class="field">
+    <legend class="form-label">Категория траты</legend>
+    <div class="chips" data-group data-need="выберите категорию">
+      {{range .Categories}}<label><input type="radio" name="category" value="{{.ID}}"{{if and $s.CategoryID.Valid (eq $s.CategoryID.Int64 .ID)}} checked{{end}}><span class="chip">{{.Name}}</span></label>{{end}}
+    </div>
+  </fieldset>
+  <div class="field"><label class="form-label" for="sp-date">Дата оплаты <span class="fw-normal">— пусто: сегодня</span></label>
+    <input class="form-control" id="sp-date" name="date" type="date"></div>
+  {{template "formfoot" (dict "Label" "Записать оплату")}}
+</form>
+{{end}}{{end}}

@@ -2,10 +2,12 @@ package finance
 
 import (
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
 	"diary/internal/money"
+	"diary/internal/ru"
 	"diary/internal/web"
 )
 
@@ -28,6 +30,10 @@ func (h *Handlers) RegisterMore(s *web.Server) {
 	s.Handle("GET /finance/subscriptions/{id}/edit", h.subForm)
 	s.Handle("POST /finance/subscriptions", h.subSave)
 	s.Handle("POST /finance/subscriptions/{id}", h.subSave)
+	s.Handle("GET /finance/subscriptions/{id}/pay", h.subPayForm)
+	s.Handle("POST /finance/subscriptions/{id}/pay", h.subPay)
+	s.Handle("GET /finance/transfers/new", h.transferForm)
+	s.Handle("POST /finance/transfers", h.transferSave)
 
 	s.Handle("GET /finance/loans", h.loans)
 	s.Handle("GET /finance/loans/new", h.loanForm)
@@ -48,7 +54,7 @@ func (h *Handlers) RegisterMore(s *web.Server) {
 	// Удаление и отмена — одинаковые для всех сущностей.
 	for path, table := range map[string]string{
 		"deposits": "deposits", "subscriptions": "subscriptions", "loans": "loans", "debts": "debts",
-		"loan-payments": "loan_payments", "debt-repayments": "debt_repayments",
+		"loan-payments": "loan_payments", "debt-repayments": "debt_repayments", "transfers": "transfers",
 	} {
 		path, table := path, table
 		s.Handle("POST /finance/"+path+"/{id}/delete", func(c *web.Ctx) error {
@@ -100,6 +106,8 @@ type IncomeView struct {
 	DepositsTotal money.Multi
 	Loc           *time.Location
 	Today         time.Time
+	// Query — поиск по доходам за всё время.
+	Query string
 }
 
 func (h *Handlers) income(c *web.Ctx) error {
@@ -107,7 +115,18 @@ func (h *Handlers) income(c *web.Ctx) error {
 	m := c.Month()
 	v := IncomeView{Month: m, Nav: web.NewMonthNav("/finance/income", m, c.R.URL.Query()), Loc: h.Svc.Loc, Today: h.Svc.today()}
 	var err error
-	if v.Txs, v.Total, err = h.Svc.MonthTx(ctx, uid, Income, m); err != nil {
+	v.Query = strings.TrimSpace(c.R.URL.Query().Get("q"))
+	if v.Query != "" {
+		all, err := h.Svc.Store.ListTx(ctx, uid, TxFilter{Kind: Income, From: "0000-01-01", To: "9999-12-31"})
+		if err != nil {
+			return err
+		}
+		v.Txs = SearchTx(all, v.Query)
+		v.Total = sumMulti(v.Txs)
+		if len(v.Txs) > SearchLimit {
+			v.Txs = v.Txs[:SearchLimit]
+		}
+	} else if v.Txs, v.Total, err = h.Svc.MonthTx(ctx, uid, Income, m); err != nil {
 		return err
 	}
 	if v.Deposits, err = h.Svc.Store.Deposits(ctx, uid); err != nil {
@@ -333,11 +352,13 @@ func (h *Handlers) loans(c *web.Ctx) error {
 
 // LoanFormView — форма и карточка кредита.
 type LoanFormView struct {
-	L     *Loan
-	Banks []string
-	Other bool
-	Today time.Time
-	Loc   *time.Location
+	// Accounts — счета в сомони для «списать со счёта».
+	Accounts []Account
+	L        *Loan
+	Banks    []string
+	Other    bool
+	Today    time.Time
+	Loc      *time.Location
 }
 
 func (h *Handlers) loanGet(c *web.Ctx) (*Loan, error) {
@@ -378,7 +399,11 @@ func (h *Handlers) loanView(c *web.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.Fragment("finance/loan", LoanFormView{L: l, Today: h.Svc.today(), Loc: h.Svc.Loc})
+	accs, err := h.AccountsIn(c, money.TJS)
+	if err != nil {
+		return err
+	}
+	return c.Fragment("finance/loan", LoanFormView{L: l, Today: h.Svc.today(), Loc: h.Svc.Loc, Accounts: accs})
 }
 
 func (h *Handlers) loanSave(c *web.Ctx) error {
@@ -440,7 +465,11 @@ func (h *Handlers) loanPay(c *web.Ctx) error {
 	if !okDate {
 		return c.Invalid("Неверная дата")
 	}
-	pid, err := h.Svc.Store.AddLoanPayment(c.Context(), c.UID(), id, amount, date.Format("2006-01-02"))
+	acc, msg := h.optAccount(c, "account", money.TJS)
+	if msg != "" {
+		return c.Invalid(msg)
+	}
+	pid, err := h.Svc.Store.AddLoanPayment(c.Context(), c.UID(), id, amount, date.Format("2006-01-02"), acc)
 	if err != nil {
 		return err
 	}
@@ -468,6 +497,7 @@ func (h *Handlers) debts(c *web.Ctx) error {
 
 // DebtFormView — форма долга.
 type DebtFormView struct {
+	Accounts []Account
 	D        *Debt
 	Contacts []ContactRef
 	Preset   int64
@@ -522,6 +552,9 @@ func (h *Handlers) debtForm(c *web.Ctx) error {
 			return err
 		}
 	}
+	if v.Accounts, err = h.Svc.Store.Accounts(c.Context(), c.UID()); err != nil {
+		return err
+	}
 	return c.Fragment("finance/debtform", v)
 }
 
@@ -531,6 +564,14 @@ func (h *Handlers) debtSave(c *web.Ctx) error {
 		return err
 	}
 	d := Debt{ContactID: c.FormInt("contact"), Direction: c.Form("direction"), Currency: c.Form("currency"), Note: c.Form("note")}
+	if !money.ValidCurrency(d.Currency) {
+		d.Currency = money.TJS
+	}
+	if acc, msg := h.optAccount(c, "account", d.Currency); msg != "" {
+		return c.Invalid(msg)
+	} else {
+		d.AccountID = acc
+	}
 	var ok bool
 	if d.ContactID == 0 {
 		return c.Invalid("Выберите человека — долг всегда привязан к контакту")
@@ -574,8 +615,9 @@ func (h *Handlers) debtSave(c *web.Ctx) error {
 
 // RepayView — форма возврата.
 type RepayView struct {
-	D   *Debt
-	Loc *time.Location
+	Accounts []Account
+	D        *Debt
+	Loc      *time.Location
 }
 
 func (h *Handlers) repayForm(c *web.Ctx) error {
@@ -583,7 +625,11 @@ func (h *Handlers) repayForm(c *web.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.Fragment("finance/repayform", RepayView{D: d, Loc: h.Svc.Loc})
+	accs, err := h.AccountsIn(c, d.Currency)
+	if err != nil {
+		return err
+	}
+	return c.Fragment("finance/repayform", RepayView{D: d, Loc: h.Svc.Loc, Accounts: accs})
 }
 
 func (h *Handlers) repaySave(c *web.Ctx) error {
@@ -602,7 +648,11 @@ func (h *Handlers) repaySave(c *web.Ctx) error {
 	if !okDate {
 		return c.Invalid("Неверная дата")
 	}
-	rid, err := h.Svc.Store.AddRepayment(c.Context(), c.UID(), d.ID, amount, date.Format("2006-01-02"))
+	acc, msg := h.optAccount(c, "account", d.Currency)
+	if msg != "" {
+		return c.Invalid(msg)
+	}
+	rid, err := h.Svc.Store.AddRepayment(c.Context(), c.UID(), d.ID, amount, date.Format("2006-01-02"), acc)
 	if err != nil {
 		return err
 	}
@@ -638,4 +688,64 @@ func (h *Handlers) DebtsForContact(c *web.Ctx, contactID int64) (any, error) {
 		}
 	}
 	return v, nil
+}
+
+// SubPayView — окно «Оплачено».
+type SubPayView struct {
+	S          *Subscription
+	Categories []Category
+	Next       time.Time
+	Today      time.Time
+}
+
+func (h *Handlers) subPayGet(c *web.Ctx) (*Subscription, error) {
+	id, err := c.ID()
+	if err != nil {
+		return nil, err
+	}
+	x, err := h.Svc.Store.Subscription(c.Context(), c.UID(), id)
+	if err != nil {
+		return nil, err
+	}
+	if x == nil {
+		return nil, web.ErrNotFound
+	}
+	return x, nil
+}
+
+func (h *Handlers) subPayForm(c *web.Ctx) error {
+	x, err := h.subPayGet(c)
+	if err != nil {
+		return err
+	}
+	cats, err := h.Svc.Store.Categories(c.Context(), c.UID(), Expense)
+	if err != nil {
+		return err
+	}
+	today := h.Svc.today()
+	return c.Fragment("finance/subpay", SubPayView{S: x, Categories: cats, Next: x.NextCharge(today), Today: today})
+}
+
+func (h *Handlers) subPay(c *web.Ctx) error {
+	x, err := h.subPayGet(c)
+	if err != nil {
+		return err
+	}
+	cat := c.FormInt("category")
+	if cat == 0 {
+		return c.Invalid("Выберите категорию траты")
+	}
+	date, ok := c.FormDate("date", h.Svc.today())
+	if !ok {
+		return c.Invalid("Неверная дата")
+	}
+	next := NextAfterPayment(*x, h.Svc.today())
+	txID, err := h.Svc.Store.PaySubscription(c.Context(), c.UID(), x.ID, cat, date.Format("2006-01-02"), next.Format("2006-01-02"))
+	if err != nil {
+		return err
+	}
+	if txID == 0 {
+		return web.ErrNotFound
+	}
+	return c.Reply(web.Result{Toast: "Оплата записана в расходы, следующее списание — " + ru.DateLongYear(next, h.Svc.today().Year())})
 }

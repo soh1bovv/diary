@@ -132,8 +132,20 @@ func (s *Store) RestoreTx(ctx context.Context, uid, id int64) (bool, error) {
 
 // Flows — сумма доходов минус расходов по каждому счёту пользователя за всё время.
 func (s *Store) Flows(ctx context.Context, uid int64) (map[int64]int64, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT account_id, SUM(CASE kind WHEN 'income' THEN amount ELSE -amount END)
-		FROM transactions WHERE user_id = ? AND deleted_at IS NULL GROUP BY account_id`, uid)
+	// Движение по счёту: траты и доходы, переводы, платежи по кредитам, выданные и взятые долги, возвраты.
+	rows, err := s.DB.QueryContext(ctx, `SELECT account_id, SUM(v) FROM (
+		SELECT account_id, CASE kind WHEN 'income' THEN amount ELSE -amount END AS v
+			FROM transactions WHERE user_id = ?1 AND deleted_at IS NULL
+		UNION ALL SELECT from_account_id, -amount_from FROM transfers WHERE user_id = ?1 AND deleted_at IS NULL
+		UNION ALL SELECT to_account_id, amount_to FROM transfers WHERE user_id = ?1 AND deleted_at IS NULL
+		UNION ALL SELECT p.account_id, -p.amount FROM loan_payments p JOIN loans l ON l.id = p.loan_id
+			WHERE p.user_id = ?1 AND p.account_id IS NOT NULL AND p.deleted_at IS NULL AND l.deleted_at IS NULL
+		UNION ALL SELECT account_id, CASE direction WHEN 'they_owe_me' THEN -amount ELSE amount END
+			FROM debts WHERE user_id = ?1 AND account_id IS NOT NULL AND deleted_at IS NULL
+		UNION ALL SELECT r.account_id, CASE d.direction WHEN 'they_owe_me' THEN r.amount ELSE -r.amount END
+			FROM debt_repayments r JOIN debts d ON d.id = r.debt_id
+			WHERE r.user_id = ?1 AND r.account_id IS NOT NULL AND r.deleted_at IS NULL AND d.deleted_at IS NULL
+	) GROUP BY account_id`, uid)
 	if err != nil {
 		return nil, err
 	}

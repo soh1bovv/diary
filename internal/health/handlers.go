@@ -27,13 +27,15 @@ func Register(s *web.Server, svc *Service) *Handlers {
 	s.Handle("POST /health/food", h.foodSave)
 	s.Handle("POST /health/food/{id}", h.foodSave)
 	s.Handle("POST /health/food/repeat-yesterday", h.repeatYesterday)
-	s.Handle("GET /health/weight/new", func(c *web.Ctx) error { return c.Fragment("health/weightform", nil) })
+	s.Handle("GET /health/weight/new", func(c *web.Ctx) error { return c.Fragment("health/weightform", (*LogEntry)(nil)) })
+	s.Handle("GET /health/weight/{id}/edit", h.logEdit("weight_logs", "health/weightform"))
+	s.Handle("GET /health/steps/{id}/edit", h.logEdit("step_logs", "health/stepsform"))
 	s.Handle("POST /health/weight", h.weightSave)
-	s.Handle("GET /health/steps/new", func(c *web.Ctx) error { return c.Fragment("health/stepsform", nil) })
+	s.Handle("GET /health/steps/new", func(c *web.Ctx) error { return c.Fragment("health/stepsform", (*LogEntry)(nil)) })
 	s.Handle("POST /health/steps", h.stepsSave)
 	s.Handle("POST /health/favorites/{id}/add", h.favoriteAdd)
 	s.Handle("POST /health/profile", h.profileSave)
-	for path, table := range map[string]string{"food": "food_entries", "favorites": "favorite_foods"} {
+	for path, table := range map[string]string{"food": "food_entries", "favorites": "favorite_foods", "weight": "weight_logs", "steps": "step_logs"} {
 		path, table := path, table
 		s.Handle("POST /health/"+path+"/{id}/delete", func(c *web.Ctx) error {
 			id, err := c.ID()
@@ -343,6 +345,9 @@ func (h *Handlers) weightSave(c *web.Ctx) error {
 	if err := h.Svc.Store.SetWeight(c.Context(), c.UID(), ymd(date), g); err != nil {
 		return err
 	}
+	if err := h.dropMoved(c, "weight_logs", ymd(date)); err != nil {
+		return err
+	}
 	return c.Saved()
 }
 
@@ -356,6 +361,9 @@ func (h *Handlers) stepsSave(c *web.Ctx) error {
 		return c.Invalid("Неверная дата")
 	}
 	if err := h.Svc.Store.SetSteps(c.Context(), c.UID(), ymd(date), n); err != nil {
+		return err
+	}
+	if err := h.dropMoved(c, "step_logs", ymd(date)); err != nil {
 		return err
 	}
 	return c.Saved()
@@ -411,4 +419,45 @@ func (h *Handlers) profileSave(c *web.Ctx) error {
 		return err
 	}
 	return c.Saved()
+}
+
+// logEdit открывает ту же форму веса или шагов с данными записи.
+func (h *Handlers) logEdit(table, tmpl string) web.HandlerFunc {
+	return func(c *web.Ctx) error {
+		id, err := c.ID()
+		if err != nil {
+			return err
+		}
+		e, err := h.Svc.Store.LogGet(c.Context(), c.UID(), table, id)
+		if err != nil {
+			return err
+		}
+		if e == nil {
+			return web.ErrNotFound
+		}
+		return c.Fragment(tmpl, e)
+	}
+}
+
+// dropMoved — при правке записи с переносом на другую дату старая запись удаляется.
+func (h *Handlers) dropMoved(c *web.Ctx, table, newDay string) error {
+	id := c.FormInt("id")
+	if id == 0 {
+		return nil
+	}
+	old, err := h.Svc.Store.LogGet(c.Context(), c.UID(), table, id)
+	if err != nil || old == nil || old.Day == newDay {
+		return err
+	}
+	_, err = h.Svc.Store.SoftDelete(c.Context(), table, c.UID(), id)
+	return err
+}
+
+// KgInput — «76,4» для поля ввода.
+func (e LogEntry) KgInput() string {
+	t := (e.Value + 50) / 100
+	if t%10 == 0 {
+		return strconv.FormatInt(t/10, 10)
+	}
+	return strconv.FormatInt(t/10, 10) + "," + strconv.FormatInt(t%10, 10)
 }

@@ -14,7 +14,10 @@
 </div>
 <div class="toolbar">
   {{template "finance/accounts" .Accounts}}
-  <button type="button" class="btn btn-primary" data-dialog="/finance/expenses/new">Добавить трату</button>
+  <div class="btn-row">
+    <button type="button" class="btn btn-outline-primary" data-dialog="/finance/transfers/new">Перевод</button>
+    <button type="button" class="btn btn-primary" data-dialog="/finance/expenses/new">Добавить трату</button>
+  </div>
 </div>
 <form method="get" action="/finance/expenses" role="search" class="d-flex gap-2 align-items-center mb-3 flex-wrap">
   <input type="hidden" name="month" value="{{ym .Month}}">
@@ -79,6 +82,39 @@
   {{end}}
   {{end}}
 </section>
+{{if .Budgets}}
+<section class="card-x mt-3" aria-labelledby="bud-h">
+  <div class="card-head mb-2"><h2 class="card-title" id="bud-h">Бюджеты за {{monthl .Month}}</h2><a href="/finance/settings" class="small-text">Настроить</a></div>
+  <ul class="rows">
+    {{range .Budgets}}
+    <li><a class="row-i d-block" href="/finance/category/{{.ID}}?month={{ym $.Data.Month}}">
+      <span class="d-flex justify-content-between gap-2 mb-2">
+        <span class="t">{{.Name}}{{if .Archived}} <span class="small-text muted">(скрыта)</span>{{end}}</span>
+        <span class="num"><strong>{{tjs .Budget.Spent}}</strong> <span class="muted">из {{tjs .Budget.Limit}} · {{.Budget.Pct}} %</span></span>
+      </span>
+      {{template "bar" (dict "Pct" .Budget.Pct "Warn" .Budget.Exhausted "Label" (printf "%s: израсходовано %d %%" .Name .Budget.Pct))}}
+      {{if .Budget.Exhausted}}<span class="small-text warn d-block mt-1">Бюджет исчерпан{{if gt .Budget.Spent .Budget.Limit}}, сверх него {{tjs (sub .Budget.Spent .Budget.Limit)}}{{end}}</span>{{end}}
+    </a></li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
+{{if .Transfers}}
+<section class="card-x mt-3" aria-labelledby="tr-h">
+  <h2 class="card-title mb-1" id="tr-h">Переводы между счетами</h2>
+  <p class="small-text muted">Меняют остатки счетов, но не входят в расходы и доходы.</p>
+  <ul class="rows">
+    {{range .Transfers}}
+    <li class="row-i">
+      <span class="muted nowrap" style="min-width: 64px">{{dshort (.Date $loc)}}</span>
+      <span class="grow"><span class="t d-block">{{.FromName}} → {{.ToName}}</span>{{with .Note}}<span class="s d-block">{{.}}</span>{{end}}</span>
+      <span class="v">{{money .AmountFrom .FromCurrency}}{{if .Exchange}} → {{money .AmountTo .ToCurrency}}{{end}}</span>
+      <button type="button" class="btn btn-icon trash" data-post="/finance/transfers/{{.ID}}/delete" data-confirm="Удалить перевод?" data-confirm-text="Остатки счетов вернутся к прежним. Сразу после удаления можно нажать «Отменить»." aria-label="Удалить перевод {{.FromName}} → {{.ToName}}">{{icon "trash-2"}}</button>
+    </li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
 {{end}}{{end}}
 
 {{define "finance/daycell"}}{{with .Data}}
@@ -93,6 +129,16 @@
 
 {{define "finance/category"}}{{with .Data}}{{$loc := .Loc}}{{$c := .Category}}{{$inc := eq $c.Kind "income"}}
 <div class="toolbar">
+  {{template "monthnav" .Nav}}
+  <form method="get" action="/finance/category/{{$c.ID}}" role="search" class="d-flex gap-2 align-items-center flex-wrap">
+    <input type="hidden" name="month" value="{{ym .Month}}">
+    <label class="visually-hidden" for="cat-q">Поиск в категории за всё время</label>
+    <input class="form-control" id="cat-q" type="search" name="q" value="{{.Query}}" placeholder="Поиск в категории" style="max-width: 260px">
+    <button type="submit" class="btn btn-outline-primary">Найти</button>
+    {{if .Query}}<a class="btn btn-link" href="/finance/category/{{$c.ID}}?month={{ym .Month}}">Сбросить</a>{{end}}
+  </form>
+</div>
+<div class="toolbar">
   <div>
     {{if $inc}}Получено{{else}}Потрачено{{end}} в {{monthp .Month}}: <strong class="num">{{multi .Budget.SpentFX}}</strong>{{if .Budget.Limit}} из {{tjs .Budget.Limit}}{{end}}
     {{if not $inc}}<button type="button" class="btn btn-link" data-dialog="/finance/category/{{$c.ID}}/budget">{{if .Budget.Limit}}Изменить бюджет{{else}}Задать бюджет{{end}}</button>{{end}}
@@ -102,19 +148,19 @@
   {{if $inc}}<button type="button" class="btn btn-primary" data-dialog="/finance/income/new">Добавить доход</button>{{else}}<button type="button" class="btn btn-primary" data-dialog="/finance/expenses/new">Добавить трату</button>{{end}}
 </div>
 {{if not .Txs}}
-<div class="card-x">{{template "empty" (dict "Text" "В этом месяце данных нет")}}</div>
+<div class="card-x">{{if .Query}}{{template "empty" (dict "Text" (printf "По запросу «%s» ничего не нашлось" .Query))}}{{else}}{{template "empty" (dict "Text" "В этом месяце данных нет")}}{{end}}</div>
 {{else}}
 <div class="grid2 align-items-start">
   <section class="card-x" aria-labelledby="cat-tx-h">
-    <h2 class="card-title mb-3" id="cat-tx-h">{{if $inc}}Доходы{{else}}Траты{{end}}</h2>
+    <h2 class="card-title mb-3" id="cat-tx-h">{{if .Query}}Найдено: {{len .Txs}}{{else if $inc}}Доходы{{else}}Траты{{end}}</h2>
     <div class="tbl-wrap">
       <table class="tbl" role="table">
         <thead><tr role="row"><th role="columnheader" scope="col">Дата</th><th role="columnheader" scope="col">Что</th><th role="columnheader" scope="col">Счёт</th><th role="columnheader" scope="col" class="r">Сумма</th><th class="arrow" aria-hidden="true"></th></tr></thead>
         <tbody>
         {{range .Txs}}{{$sel := and $.Data.Selected (eq .ID $.Data.Selected.ID)}}
-          <tr role="row" class="click{{if $sel}} sel{{end}}" data-href="/finance/category/{{$c.ID}}?month={{ym $.Data.Month}}&tx={{.ID}}" tabindex="0"{{if $sel}} aria-current="true"{{end}}>
+          <tr role="row" class="click{{if $sel}} sel{{end}}" data-href="/finance/category/{{$c.ID}}?month={{slice .OccurredOn 0 7}}&tx={{.ID}}" tabindex="0"{{if $sel}} aria-current="true"{{end}}>
             <td role="cell" class="muted-cell nowrap">{{dshort (.Date $loc)}}</td>
-            <td role="cell" class="fw-6"><a class="rowlink" href="/finance/category/{{$c.ID}}?month={{ym $.Data.Month}}&tx={{.ID}}">{{.Title}}</a></td>
+            <td role="cell" class="fw-6"><a class="rowlink" href="/finance/category/{{$c.ID}}?month={{slice .OccurredOn 0 7}}&tx={{.ID}}">{{.Title}}</a></td>
             <td role="cell" class="muted-cell">{{.AccountName}}</td>
             <td role="cell" class="sum{{if $inc}} income{{end}}">{{if $inc}}+{{end}}{{money .Amount .Currency}}</td>
             <td role="cell" class="arrow">{{icon "chevron-right"}}</td>
@@ -189,3 +235,34 @@
 {{if .MonthlyBudget.Valid}}<button type="button" class="btn btn-outline-primary mt-3" data-post="/finance/category/{{.ID}}/budget" data-field-clear="1">Убрать бюджет</button>{{end}}
 {{end}}{{end}}
 
+
+{{define "finance/accountchips"}}{{/* dict Name Label Accounts [Selected] [Need] */}}
+<fieldset class="field">
+  <legend class="form-label">{{.Label}}</legend>
+  <div class="chips"{{with .Need}} data-group data-need="{{.}}"{{end}}>
+    {{range .Accounts}}<label><input type="radio" name="{{$.Name}}" value="{{.ID}}"{{if eq (str .ID) (str $.Selected)}} checked{{end}}><span class="chip">{{.Name}} · {{cursym .Currency}}</span></label>{{end}}
+  </div>
+</fieldset>{{end}}
+
+{{define "finance/transferform"}}{{with .Data}}
+{{template "dlghead" "Перевод между счетами"}}
+<p class="small-text muted">Например, снять наличные с карты или поменять доллары. Перевод меняет остатки, но не считается тратой или доходом.</p>
+<form method="post" action="/finance/transfers" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  {{template "finance/accountchips" (dict "Name" "from" "Label" "Откуда" "Accounts" .Accounts "Need" "выберите, откуда")}}
+  {{template "finance/accountchips" (dict "Name" "to" "Label" "Куда" "Accounts" .Accounts "Need" "выберите, куда")}}
+  <div class="field-row">
+    <div class="field"><label class="form-label" for="tr-amount">Сумма списания</label>
+      <input class="form-control num" id="tr-amount" name="amount" inputmode="decimal" autocomplete="off" data-need="введите сумму"></div>
+    <div class="field"><label class="form-label" for="tr-to">Пришло <span class="fw-normal">— только при обмене валют</span></label>
+      <input class="form-control num" id="tr-to" name="amount_to" inputmode="decimal" autocomplete="off"></div>
+  </div>
+  <div class="field-row">
+    <div class="field"><label class="form-label" for="tr-date">Дата <span class="fw-normal">— пусто: сегодня</span></label>
+      <input class="form-control" id="tr-date" name="date" type="date"></div>
+    <div class="field"><label class="form-label" for="tr-note">Заметка</label>
+      <input class="form-control" id="tr-note" name="note" maxlength="500" autocomplete="off"></div>
+  </div>
+  {{template "formfoot" (dict "Label" "Перевести")}}
+</form>
+{{end}}{{end}}

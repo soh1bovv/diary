@@ -232,3 +232,15 @@ type CategoryWithBudget struct {
 	Category
 	Budget Budget
 }
+
+// BudgetWarnings — бюджеты, израсходованные на 80 % и больше (для «Сегодня»), сначала исчерпанные.
+func BudgetWarnings(bs []CategoryWithBudget) []CategoryWithBudget {
+	var out []CategoryWithBudget
+	for _, b := range bs {
+		if !b.Archived && b.Budget.Limit > 0 && b.Budget.Spent*100 >= b.Budget.Limit*80 {
+			out = append(out, b)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Budget.Pct() > out[j].Budget.Pct() })
+	return out
+}

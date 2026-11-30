@@ -46,6 +46,7 @@
   </section>
 </div>
 
+<p class="mb-3"><a href="/health/log">Все записи о весе, шагах и самочувствии — правка и удаление →</a></p>
 {{template "health/today" (dict "F" .Food "Full" true)}}
 
 <details class="card-x mt-3" id="profile">
@@ -130,29 +131,31 @@
 </div>
 {{end}}
 
-{{define "health/weightform"}}
-{{template "dlghead" "Записать вес"}}
+{{define "health/weightform"}}{{$e := .Data}}
+{{template "dlghead" (or (and $e "Изменить вес") "Записать вес")}}
 <form method="post" action="/health/weight" data-ajax data-validate>
   <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{with $e}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
   <div class="field-row">
     <div class="field"><label class="form-label" for="w-kg">Вес, кг</label>
-      <input class="form-control num" id="w-kg" name="kg" inputmode="decimal" autocomplete="off" data-need="введите вес"></div>
+      <input class="form-control num" id="w-kg" name="kg" inputmode="decimal" autocomplete="off" value="{{with $e}}{{.KgInput}}{{end}}" data-need="введите вес"></div>
     <div class="field"><label class="form-label" for="w-date">Дата <span class="fw-normal">— пусто: сегодня</span></label>
-      <input class="form-control" id="w-date" name="date" type="date"></div>
+      <input class="form-control" id="w-date" name="date" type="date" value="{{with $e}}{{.Day}}{{end}}"></div>
   </div>
   {{template "formfoot" (dict)}}
 </form>
 {{end}}
 
-{{define "health/stepsform"}}
-{{template "dlghead" "Записать шаги"}}
+{{define "health/stepsform"}}{{$e := .Data}}
+{{template "dlghead" (or (and $e "Изменить шаги") "Записать шаги")}}
 <form method="post" action="/health/steps" data-ajax data-validate>
   <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{with $e}}<input type="hidden" name="id" value="{{.ID}}">{{end}}
   <div class="field-row">
     <div class="field"><label class="form-label" for="s-steps">Шаги</label>
-      <input class="form-control num" id="s-steps" name="steps" inputmode="numeric" autocomplete="off" data-need="введите число шагов"></div>
+      <input class="form-control num" id="s-steps" name="steps" inputmode="numeric" autocomplete="off" value="{{with $e}}{{.Value}}{{end}}" data-need="введите число шагов"></div>
     <div class="field"><label class="form-label" for="s-date">Дата <span class="fw-normal">— пусто: сегодня</span></label>
-      <input class="form-control" id="s-date" name="date" type="date"></div>
+      <input class="form-control" id="s-date" name="date" type="date" value="{{with $e}}{{.Day}}{{end}}"></div>
   </div>
   {{template "formfoot" (dict)}}
 </form>
@@ -178,4 +181,38 @@
   <label class="check"><input type="checkbox" name="favorite" value="1"> Добавить в избранное</label>
   {{template "formfoot" (dict)}}
 </form>
+{{end}}{{end}}
+
+{{define "health/log"}}{{with .Data}}{{$loc := .Loc}}
+<div class="toolbar">{{template "monthnav" .Nav}}</div>
+<div class="grid3 align-items-start">
+  <section class="card-x" aria-labelledby="log-w">
+    <div class="card-head mb-1"><h2 class="card-title" id="log-w">Вес</h2><button type="button" class="btn btn-outline-primary" data-dialog="/health/weight/new">Добавить</button></div>
+    {{if .Weights}}<ul class="rows">{{range .Weights}}
+      <li class="row-i">
+        <button type="button" class="grow text-start border-0 bg-transparent p-0" data-dialog="/health/weight/{{.ID}}/edit" aria-label="Изменить вес за {{dlong (pdate .Day $loc)}}"><span class="t d-block num">{{kg .Value}} кг</span><span class="s d-block">{{dlong (pdate .Day $loc)}}</span></button>
+        <button type="button" class="btn btn-icon trash" data-post="/health/weight/{{.ID}}/delete" data-confirm="Удалить взвешивание?" data-confirm-text="Сразу после удаления можно нажать «Отменить»." aria-label="Удалить вес за {{dlong (pdate .Day $loc)}}">{{icon "trash-2"}}</button>
+      </li>{{end}}</ul>
+    {{else}}<p class="muted mb-0">В этом месяце данных нет</p>{{end}}
+  </section>
+  <section class="card-x" aria-labelledby="log-s">
+    <div class="card-head mb-1"><h2 class="card-title" id="log-s">Шаги</h2><button type="button" class="btn btn-outline-primary" data-dialog="/health/steps/new">Добавить</button></div>
+    {{if .Steps}}<ul class="rows">{{range .Steps}}
+      <li class="row-i">
+        <button type="button" class="grow text-start border-0 bg-transparent p-0" data-dialog="/health/steps/{{.ID}}/edit" aria-label="Изменить шаги за {{dlong (pdate .Day $loc)}}"><span class="t d-block num">{{int .Value}}</span><span class="s d-block">{{dlong (pdate .Day $loc)}}</span></button>
+        <button type="button" class="btn btn-icon trash" data-post="/health/steps/{{.ID}}/delete" data-confirm="Удалить запись о шагах?" data-confirm-text="Сразу после удаления можно нажать «Отменить»." aria-label="Удалить шаги за {{dlong (pdate .Day $loc)}}">{{icon "trash-2"}}</button>
+      </li>{{end}}</ul>
+    {{else}}<p class="muted mb-0">В этом месяце данных нет</p>{{end}}
+  </section>
+  <section class="card-x" aria-labelledby="log-m">
+    <h2 class="card-title mb-1" id="log-m">Самочувствие</h2>
+    {{if .Moods}}<ul class="rows">{{range .Moods}}
+      <li class="row-i">
+        <span class="grow"><span class="t d-block">{{.Score}} из 5</span><span class="s d-block">{{dlong (pdate .Day $loc)}}</span></span>
+        <button type="button" class="btn btn-icon trash" data-post="/mood/{{.ID}}/delete" data-confirm="Удалить оценку?" data-confirm-text="Сразу после удаления можно нажать «Отменить»." aria-label="Удалить оценку за {{dlong (pdate .Day $loc)}}">{{icon "trash-2"}}</button>
+      </li>{{end}}</ul>
+    {{else}}<p class="muted mb-0">В этом месяце данных нет</p>{{end}}
+    <p class="small-text muted mt-2 mb-0">Оценку за сегодня можно снять на «Сегодня» повторным нажатием на неё.</p>
+  </section>
+</div>
 {{end}}{{end}}

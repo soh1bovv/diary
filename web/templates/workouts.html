@@ -1,7 +1,10 @@
 {{define "workouts/list"}}{{with .Data}}{{$loc := .Loc}}
 <div class="toolbar">
   {{template "monthnav" .Nav}}
-  <button type="button" class="btn btn-primary" data-dialog="/workouts/new">Добавить тренировку</button>
+  <div class="btn-row">
+    {{if .Exercises}}<button type="button" class="btn btn-outline-primary" data-post="/workouts/repeat-last">Повторить прошлую</button>{{end}}
+    <button type="button" class="btn btn-primary" data-dialog="/workouts/new">Добавить тренировку</button>
+  </div>
 </div>
 {{if not .Workouts}}
 <div class="card-x mb-3">{{template "empty" (dict "Text" "В этом месяце данных нет" "Action" "Добавить тренировку" "Dialog" "/workouts/new")}}</div>
@@ -51,6 +54,7 @@
       <summary class="btn btn-outline-primary btn-sq" aria-label="Действия с тренировкой">{{icon "ellipsis"}}</summary>
       <div class="dropdown-x" role="menu">
         <button type="button" role="menuitem" data-dialog="/workouts/{{$w.ID}}/edit">Изменить</button>
+        <button type="button" role="menuitem" data-post="/workouts/{{$w.ID}}/repeat">Повторить сегодня</button>
         <button type="button" role="menuitem" data-post="/workouts/{{$w.ID}}/delete" data-confirm="Удалить тренировку?" data-confirm-text="Вместе с ней скроются её подходы и кардио. Сразу после удаления можно нажать «Отменить».">Удалить</button>
       </div>
     </details>
@@ -70,7 +74,7 @@
     {{range $i, $s := .Sets}}
     <li class="row-i">
       <span class="muted" style="min-width: 84px">Подход {{add $i 1}}</span>
-      <span class="grow t num">{{$s.Label}}</span>
+      <button type="button" class="grow text-start border-0 bg-transparent p-0 t num" data-dialog="/workout-sets/{{$s.ID}}/edit" aria-label="Изменить подход {{add $i 1}}: {{$s.Label}}">{{$s.Label}}</button>
       <button type="button" class="btn btn-icon trash" data-post="/workout-sets/{{$s.ID}}/delete" data-confirm="Удалить подход?" data-confirm-text="Сразу после удаления можно нажать «Отменить»." aria-label="Удалить подход {{add $i 1}}">{{icon "trash-2"}}</button>
     </li>
     {{end}}
@@ -197,4 +201,18 @@
   </div>
 </section>
 {{end}}
+{{end}}{{end}}
+
+{{define "workouts/setform"}}{{with .Data}}
+{{template "dlghead" (printf "Подход: %s" .Exercise)}}
+<form method="post" action="/workout-sets/{{.ID}}" data-ajax data-validate>
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <div class="field-row">
+    <div class="field"><label class="form-label" for="se-reps">Повторов</label>
+      <input class="form-control num" id="se-reps" name="reps" inputmode="numeric" autocomplete="off" value="{{.Reps}}" data-need="укажите повторы"></div>
+    <div class="field"><label class="form-label" for="se-w">Вес, кг</label>
+      <input class="form-control num" id="se-w" name="weight" inputmode="decimal" autocomplete="off" value="{{.WeightInput}}" placeholder="свой вес"></div>
+  </div>
+  {{template "formfoot" (dict)}}
+</form>
 {{end}}{{end}}

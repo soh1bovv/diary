@@ -57,6 +57,16 @@ func (x Subscription) NextCharge(today time.Time) time.Time {
 	return d
 }
 
+// NextAfterPayment — дата следующего списания после оплаты: ближайшее списание (не раньше today)
+// сдвигается на один период вперёд.
+func NextAfterPayment(x Subscription, today time.Time) time.Time {
+	cur := x.NextCharge(today)
+	if x.Period == "year" {
+		return addMonthsClamped(cur, 12)
+	}
+	return addMonthsClamped(cur, 1)
+}
+
 // SubsMonthly — «Подписки в месяц» по валютам.
 func SubsMonthly(xs []Subscription) money.Multi {
 	m := money.Multi{}

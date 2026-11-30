@@ -87,9 +87,10 @@ type Subscription struct {
 	NextChargeOn string
 	AccountID    int64
 	AccountName  string
+	CategoryID   sql.NullInt64 // категория трат для кнопки «Оплачено»
 }
 
-const subSelect = `SELECT s.id, s.name, s.amount, s.currency, s.period, s.next_charge_on, s.account_id, a.name
+const subSelect = `SELECT s.id, s.name, s.amount, s.currency, s.period, s.next_charge_on, s.account_id, a.name, s.category_id
 	FROM subscriptions s JOIN accounts a ON a.id = s.account_id`
 
 func scanSubs(rows *sql.Rows, err error) ([]Subscription, error) {
@@ -100,7 +101,7 @@ func scanSubs(rows *sql.Rows, err error) ([]Subscription, error) {
 	var out []Subscription
 	for rows.Next() {
 		var x Subscription
-		if err := rows.Scan(&x.ID, &x.Name, &x.Amount, &x.Currency, &x.Period, &x.NextChargeOn, &x.AccountID, &x.AccountName); err != nil {
+		if err := rows.Scan(&x.ID, &x.Name, &x.Amount, &x.Currency, &x.Period, &x.NextChargeOn, &x.AccountID, &x.AccountName, &x.CategoryID); err != nil {
 			return nil, err
 		}
 		out = append(out, x)
@@ -155,9 +156,10 @@ type Loan struct {
 
 // LoanPayment — платёж по кредиту.
 type LoanPayment struct {
-	ID     int64
-	PaidOn string
-	Amount int64
+	ID          int64
+	PaidOn      string
+	Amount      int64
+	AccountName string // пусто — без списания со счёта
 }
 
 // Loans — кредиты пользователя с суммой платежей.
@@ -191,14 +193,15 @@ func (s *Store) Loan(ctx context.Context, uid, id int64) (*Loan, error) {
 			continue
 		}
 		l := &ls[i]
-		rows, err := s.DB.QueryContext(ctx, `SELECT id, paid_on, amount FROM loan_payments WHERE user_id = ? AND loan_id = ? AND deleted_at IS NULL ORDER BY paid_on DESC, id DESC`, uid, id)
+		rows, err := s.DB.QueryContext(ctx, `SELECT p.id, p.paid_on, p.amount, COALESCE(a.name, '') FROM loan_payments p LEFT JOIN accounts a ON a.id = p.account_id
+			WHERE p.user_id = ? AND p.loan_id = ? AND p.deleted_at IS NULL ORDER BY p.paid_on DESC, p.id DESC`, uid, id)
 		if err != nil {
 			return nil, err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var p LoanPayment
-			if err := rows.Scan(&p.ID, &p.PaidOn, &p.Amount); err != nil {
+			if err := rows.Scan(&p.ID, &p.PaidOn, &p.Amount, &p.AccountName); err != nil {
 				return nil, err
 			}
 			l.Payments = append(l.Payments, p)
@@ -234,9 +237,9 @@ func (s *Store) SaveLoan(ctx context.Context, uid, id int64, l Loan, alreadyPaid
 }
 
 // AddLoanPayment записывает платёж по кредиту пользователя.
-func (s *Store) AddLoanPayment(ctx context.Context, uid, loanID, amount int64, paidOn string) (int64, error) {
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO loan_payments(user_id, loan_id, paid_on, amount, created_at)
-		SELECT ?, id, ?, ?, ? FROM loans WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, uid, paidOn, amount, db.Now(), loanID, uid)
+func (s *Store) AddLoanPayment(ctx context.Context, uid, loanID, amount int64, paidOn string, account sql.NullInt64) (int64, error) {
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO loan_payments(user_id, loan_id, paid_on, amount, account_id, created_at)
+		SELECT ?, id, ?, ?, ?, ? FROM loans WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, uid, paidOn, amount, account, db.Now(), loanID, uid)
 	if err != nil {
 		return 0, err
 	}
@@ -261,6 +264,7 @@ type Debt struct {
 	Note        string
 	Repaid      int64
 	Repayments  []Repayment
+	AccountID   sql.NullInt64 // через какой счёт прошли деньги
 }
 
 // Repayment — частичный возврат долга.
@@ -276,7 +280,7 @@ const (
 	IOwe      = "i_owe"
 )
 
-const debtSelect = `SELECT d.id, d.contact_id, c.name, d.direction, d.amount, d.currency, d.borrowed_on, COALESCE(d.due_on, ''), d.note,
+const debtSelect = `SELECT d.id, d.contact_id, c.name, d.direction, d.amount, d.currency, d.borrowed_on, COALESCE(d.due_on, ''), d.note, d.account_id,
 	COALESCE((SELECT SUM(r.amount) FROM debt_repayments r WHERE r.debt_id = d.id AND r.user_id = d.user_id AND r.deleted_at IS NULL), 0)
 	FROM debts d JOIN contacts c ON c.id = d.contact_id`
 
@@ -288,7 +292,7 @@ func scanDebts(rows *sql.Rows, err error) ([]Debt, error) {
 	var out []Debt
 	for rows.Next() {
 		var d Debt
-		if err := rows.Scan(&d.ID, &d.ContactID, &d.ContactName, &d.Direction, &d.Amount, &d.Currency, &d.BorrowedOn, &d.DueOn, &d.Note, &d.Repaid); err != nil {
+		if err := rows.Scan(&d.ID, &d.ContactID, &d.ContactName, &d.Direction, &d.Amount, &d.Currency, &d.BorrowedOn, &d.DueOn, &d.Note, &d.AccountID, &d.Repaid); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
@@ -343,18 +347,18 @@ func (s *Store) SaveDebt(ctx context.Context, uid, id int64, d Debt) (bool, erro
 		due = d.DueOn
 	}
 	if id == 0 {
-		_, err := s.DB.ExecContext(ctx, `INSERT INTO debts(user_id, contact_id, direction, amount, currency, borrowed_on, due_on, note, created_at) VALUES(?,?,?,?,?,?,?,?,?)`,
-			uid, d.ContactID, d.Direction, d.Amount, d.Currency, d.BorrowedOn, due, d.Note, db.Now())
+		_, err := s.DB.ExecContext(ctx, `INSERT INTO debts(user_id, contact_id, direction, amount, currency, borrowed_on, due_on, note, account_id, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+			uid, d.ContactID, d.Direction, d.Amount, d.Currency, d.BorrowedOn, due, d.Note, d.AccountID, db.Now())
 		return err == nil, err
 	}
-	return affected(s.DB.ExecContext(ctx, `UPDATE debts SET contact_id=?, direction=?, amount=?, currency=?, borrowed_on=?, due_on=?, note=? WHERE id=? AND user_id=? AND deleted_at IS NULL`,
-		d.ContactID, d.Direction, d.Amount, d.Currency, d.BorrowedOn, due, d.Note, id, uid))
+	return affected(s.DB.ExecContext(ctx, `UPDATE debts SET contact_id=?, direction=?, amount=?, currency=?, borrowed_on=?, due_on=?, note=?, account_id=? WHERE id=? AND user_id=? AND deleted_at IS NULL`,
+		d.ContactID, d.Direction, d.Amount, d.Currency, d.BorrowedOn, due, d.Note, d.AccountID, id, uid))
 }
 
 // AddRepayment записывает возврат части долга.
-func (s *Store) AddRepayment(ctx context.Context, uid, debtID, amount int64, paidOn string) (int64, error) {
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO debt_repayments(user_id, debt_id, amount, paid_on, created_at)
-		SELECT ?, id, ?, ?, ? FROM debts WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, uid, amount, paidOn, db.Now(), debtID, uid)
+func (s *Store) AddRepayment(ctx context.Context, uid, debtID, amount int64, paidOn string, account sql.NullInt64) (int64, error) {
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO debt_repayments(user_id, debt_id, amount, paid_on, account_id, created_at)
+		SELECT ?, id, ?, ?, ?, ? FROM debts WHERE id = ? AND user_id = ? AND deleted_at IS NULL`, uid, amount, paidOn, account, db.Now(), debtID, uid)
 	if err != nil {
 		return 0, err
 	}
@@ -401,4 +405,33 @@ func (s *Store) SoftDelete(ctx context.Context, table string, uid, id int64) (bo
 // Restore снимает пометку удаления.
 func (s *Store) Restore(ctx context.Context, table string, uid, id int64) (bool, error) {
 	return db.Restore(ctx, s.DB, table, uid, id)
+}
+
+// PaySubscription записывает оплату подписки: трату в категории catID на счёт подписки с датой paidOn
+// и сдвигает следующее списание на период вперёд. Всё в одной транзакции.
+func (s *Store) PaySubscription(ctx context.Context, uid, id, catID int64, paidOn, nextOn string) (int64, error) {
+	x, err := s.Subscription(ctx, uid, id)
+	if err != nil || x == nil {
+		return 0, err
+	}
+	cat, err := s.Category(ctx, uid, catID)
+	if err != nil || cat == nil || cat.Kind != Expense {
+		return 0, err
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT INTO transactions(user_id, kind, account_id, category_id, amount, currency, occurred_on, note, created_at)
+		SELECT ?, 'expense', a.id, ?, ?, a.currency, ?, ?, ? FROM accounts a WHERE a.id = ? AND a.user_id = ?`,
+		uid, cat.ID, x.Amount, paidOn, x.Name, db.Now(), x.AccountID, uid)
+	if err != nil {
+		return 0, err
+	}
+	txID, _ := res.LastInsertId()
+	if _, err := tx.ExecContext(ctx, `UPDATE subscriptions SET next_charge_on = ?, category_id = ? WHERE id = ? AND user_id = ?`, nextOn, cat.ID, id, uid); err != nil {
+		return 0, err
+	}
+	return txID, tx.Commit()
 }

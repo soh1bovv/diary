@@ -52,6 +52,10 @@ type ExpensesView struct {
 	Truncated bool
 	// AllCats — все категории расходов (для выбора категории прямо в таблице).
 	AllCats []Category
+	// Transfers — переводы между счетами за месяц (не траты).
+	Transfers []Transfer
+	// Budgets — категории с бюджетом и их расход за месяц.
+	Budgets []CategoryWithBudget
 }
 
 // CatsFor — категории для выпадающего списка строки: активные плюс текущая, если она скрыта.
@@ -95,6 +99,15 @@ func (h *Handlers) expenses(c *web.Ctx) error {
 	if v.Days {
 		v.Matrix = BuildMatrix(v.Txs, v.AllCats, h.Svc.Loc)
 	}
+	if v.Query == "" {
+		from, to := MonthRange(m)
+		if v.Transfers, err = h.Svc.Store.Transfers(ctx, uid, from, to); err != nil {
+			return err
+		}
+		if v.Budgets, err = h.Svc.MonthBudgets(ctx, uid, m); err != nil {
+			return err
+		}
+	}
 	return c.Page("finance/expenses", web.View{Title: "Расходы", Subtitle: "Траты по дням и категориям, счета", Active: "finance", Sub: "expenses", Data: v})
 }
 
@@ -131,6 +144,8 @@ func (h *Handlers) dayCell(c *web.Ctx) error {
 // CategoryView — страница категории.
 type CategoryView struct {
 	Category *Category
+	Nav      web.MonthNav
+	Query    string
 	Month    time.Time
 	Txs      []Tx
 	Selected *Tx
@@ -157,7 +172,21 @@ func (h *Handlers) category(c *web.Ctx) error {
 	if err != nil {
 		return err
 	}
-	v := CategoryView{Category: cat, Month: m, Txs: ts, Budget: CategoryBudget(*cat, ts), Loc: h.Svc.Loc}
+	budget := CategoryBudget(*cat, ts)
+	q := strings.TrimSpace(c.R.URL.Query().Get("q"))
+	if q != "" {
+		// Поиск по записям категории за всё время; бюджет — по-прежнему за выбранный месяц.
+		all, err := h.Svc.Store.ListTx(ctx, uid, TxFilter{Kind: cat.Kind, From: "0000-01-01", To: "9999-12-31", CategoryID: cat.ID})
+		if err != nil {
+			return err
+		}
+		ts = SearchTx(all, q)
+		if len(ts) > SearchLimit {
+			ts = ts[:SearchLimit]
+		}
+	}
+	v := CategoryView{Category: cat, Month: m, Txs: ts, Budget: budget, Loc: h.Svc.Loc, Query: q,
+		Nav: web.NewMonthNav("/finance/category/"+strconv.FormatInt(cat.ID, 10), m, c.R.URL.Query())}
 	sel := c.QueryInt("tx")
 	for i := range ts {
 		if ts[i].ID == sel {

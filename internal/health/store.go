@@ -11,6 +11,8 @@ import (
 func init() {
 	db.RegisterSoftDelete("food_entries")
 	db.RegisterSoftDelete("favorite_foods")
+	db.RegisterSoftDelete("weight_logs")
+	db.RegisterSoftDelete("step_logs")
 }
 
 // Store — SQL-доступ к здоровью. Все запросы фильтруются по user_id.
@@ -40,13 +42,13 @@ func scanDayValues(rows *sql.Rows, err error) ([]DayValue, error) {
 
 // Weights — вес по дням за [from, to), граммы.
 func (s *Store) Weights(ctx context.Context, uid int64, from, to string) ([]DayValue, error) {
-	return scanDayValues(s.DB.QueryContext(ctx, `SELECT measured_on, grams FROM weight_logs WHERE user_id = ? AND measured_on >= ? AND measured_on < ? ORDER BY measured_on`, uid, from, to))
+	return scanDayValues(s.DB.QueryContext(ctx, `SELECT measured_on, grams FROM weight_logs WHERE user_id = ? AND deleted_at IS NULL AND measured_on >= ? AND measured_on < ? ORDER BY measured_on`, uid, from, to))
 }
 
 // LastWeight — последний вес не позже дня to (включительно); 0, если записей нет.
 func (s *Store) LastWeight(ctx context.Context, uid int64, upTo string) (int64, error) {
 	var g int64
-	err := s.DB.QueryRowContext(ctx, `SELECT grams FROM weight_logs WHERE user_id = ? AND measured_on <= ? ORDER BY measured_on DESC LIMIT 1`, uid, upTo).Scan(&g)
+	err := s.DB.QueryRowContext(ctx, `SELECT grams FROM weight_logs WHERE user_id = ? AND deleted_at IS NULL AND measured_on <= ? ORDER BY measured_on DESC LIMIT 1`, uid, upTo).Scan(&g)
 	if err == sql.ErrNoRows {
 		return 0, nil
 	}
@@ -56,19 +58,19 @@ func (s *Store) LastWeight(ctx context.Context, uid int64, upTo string) (int64, 
 // SetWeight записывает вес за день (повторная запись за тот же день заменяет прежнюю).
 func (s *Store) SetWeight(ctx context.Context, uid int64, day string, grams int64) error {
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO weight_logs(user_id, measured_on, grams, created_at) VALUES(?, ?, ?, ?)
-		ON CONFLICT(user_id, measured_on) DO UPDATE SET grams = excluded.grams`, uid, day, grams, db.Now())
+		ON CONFLICT(user_id, measured_on) DO UPDATE SET grams = excluded.grams, deleted_at = NULL`, uid, day, grams, db.Now())
 	return err
 }
 
 // Steps — шаги по дням за [from, to).
 func (s *Store) Steps(ctx context.Context, uid int64, from, to string) ([]DayValue, error) {
-	return scanDayValues(s.DB.QueryContext(ctx, `SELECT logged_on, steps FROM step_logs WHERE user_id = ? AND logged_on >= ? AND logged_on < ? ORDER BY logged_on`, uid, from, to))
+	return scanDayValues(s.DB.QueryContext(ctx, `SELECT logged_on, steps FROM step_logs WHERE user_id = ? AND deleted_at IS NULL AND logged_on >= ? AND logged_on < ? ORDER BY logged_on`, uid, from, to))
 }
 
 // SetSteps записывает шаги за день (заменяет прежнее значение).
 func (s *Store) SetSteps(ctx context.Context, uid int64, day string, steps int64) error {
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO step_logs(user_id, logged_on, steps, created_at) VALUES(?, ?, ?, ?)
-		ON CONFLICT(user_id, logged_on) DO UPDATE SET steps = excluded.steps`, uid, day, steps, db.Now())
+		ON CONFLICT(user_id, logged_on) DO UPDATE SET steps = excluded.steps, deleted_at = NULL`, uid, day, steps, db.Now())
 	return err
 }
 
@@ -247,4 +249,52 @@ func (s *Store) SoftDelete(ctx context.Context, table string, uid, id int64) (bo
 // Restore снимает пометку удаления.
 func (s *Store) Restore(ctx context.Context, table string, uid, id int64) (bool, error) {
 	return db.Restore(ctx, s.DB, table, uid, id)
+}
+
+// LogEntry — запись о весе или шагах для списка правки.
+type LogEntry struct {
+	ID    int64
+	Day   string
+	Value int64
+}
+
+// Log — записи таблицы weight_logs или step_logs за [from, to), новые сверху.
+func (s *Store) Log(ctx context.Context, uid int64, table, from, to string) ([]LogEntry, error) {
+	col, val := "measured_on", "grams"
+	if table == "step_logs" {
+		col, val = "logged_on", "steps"
+	} else if table != "weight_logs" {
+		return nil, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, `+col+`, `+val+` FROM `+table+`
+		WHERE user_id = ? AND deleted_at IS NULL AND `+col+` >= ? AND `+col+` < ? ORDER BY `+col+` DESC`, uid, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LogEntry
+	for rows.Next() {
+		var e LogEntry
+		if err := rows.Scan(&e.ID, &e.Day, &e.Value); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// LogGet — одна запись веса или шагов пользователя.
+func (s *Store) LogGet(ctx context.Context, uid int64, table string, id int64) (*LogEntry, error) {
+	col, val := "measured_on", "grams"
+	if table == "step_logs" {
+		col, val = "logged_on", "steps"
+	} else if table != "weight_logs" {
+		return nil, nil
+	}
+	var e LogEntry
+	err := s.DB.QueryRowContext(ctx, `SELECT id, `+col+`, `+val+` FROM `+table+` WHERE user_id = ? AND id = ? AND deleted_at IS NULL`, uid, id).Scan(&e.ID, &e.Day, &e.Value)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	return &e, err
 }

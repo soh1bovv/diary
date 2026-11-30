@@ -33,6 +33,10 @@ func Register(s *web.Server, st *Store) *Handlers {
 	s.Handle("GET /workouts/{id}/cardio/new", h.cardioForm)
 	s.Handle("POST /workouts/{id}/cardio", h.cardioSave)
 	s.Handle("GET /exercises/{id}", h.exercise)
+	s.Handle("GET /workout-sets/{id}/edit", h.setEdit)
+	s.Handle("POST /workout-sets/{id}", h.setUpdate)
+	s.Handle("POST /workouts/{id}/repeat", h.repeat)
+	s.Handle("POST /workouts/repeat-last", h.repeat)
 	for path, table := range map[string]string{"workouts": "workouts", "workout-sets": "workout_sets", "workout-cardio": "workout_cardio"} {
 		path, table := path, table
 		s.Handle("POST /"+path+"/{id}/delete", func(c *web.Ctx) error {
@@ -352,4 +356,78 @@ func (h *Handlers) exercise(c *web.Ctx) error {
 func (p Progress) Date(loc *time.Location) time.Time {
 	t, _ := time.ParseInLocation("2006-01-02", p.Day, loc)
 	return t
+}
+
+func (h *Handlers) setEdit(c *web.Ctx) error {
+	id, err := c.ID()
+	if err != nil {
+		return err
+	}
+	st, err := h.Store.GetSet(c.Context(), c.UID(), id)
+	if err != nil {
+		return err
+	}
+	if st == nil {
+		return web.ErrNotFound
+	}
+	return c.Fragment("workouts/setform", st)
+}
+
+func (h *Handlers) setUpdate(c *web.Ctx) error {
+	id, err := c.ID()
+	if err != nil {
+		return err
+	}
+	reps, err := strconv.ParseInt(c.Form("reps"), 10, 64)
+	if err != nil || reps < 1 || reps > 1000 {
+		return c.Invalid("Повторов — целое число больше нуля")
+	}
+	weight, ok := ParseKg(c.Form("weight"))
+	if !ok {
+		return c.Invalid("Вес в килограммах, например 62,5; пусто — свой вес")
+	}
+	found, err := h.Store.UpdateSet(c.Context(), c.UID(), id, reps, weight)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return web.ErrNotFound
+	}
+	return c.Saved()
+}
+
+// repeat повторяет тренировку (или последнюю, если id не задан) на сегодня и открывает новую.
+func (h *Handlers) repeat(c *web.Ctx) error {
+	ctx, uid := c.Context(), c.UID()
+	var id int64
+	if c.R.PathValue("id") != "" {
+		var err error
+		if id, err = c.ID(); err != nil {
+			return err
+		}
+	} else {
+		var err error
+		if id, err = h.Store.LastID(ctx, uid); err != nil {
+			return err
+		}
+		if id == 0 {
+			return c.Invalid("Тренировок ещё нет")
+		}
+	}
+	nid, err := h.Store.Copy(ctx, uid, id, h.today().Format("2006-01-02"))
+	if err != nil {
+		return err
+	}
+	if nid == 0 {
+		return web.ErrNotFound
+	}
+	return c.Reply(web.Result{Toast: "Тренировка повторена на сегодня — поправьте веса и повторы, если нужно", Redirect: "/workouts/" + strconv.FormatInt(nid, 10)})
+}
+
+// WeightInput — «62,5» для поля ввода (пусто — свой вес).
+func (s Set) WeightInput() string {
+	if s.WeightG == 0 {
+		return ""
+	}
+	return strings.Replace(KgText(s.WeightG), "\u00a0", "", -1)
 }
